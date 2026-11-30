@@ -12098,7 +12098,7 @@ var CVCore = (function () {
     var totals = {}, status = {}, counts = { ok: 0, part: 0, none: 0, unknown: 0, have: 0 }, pdfTotals = {};
     ITEMS.forEach(function (it) {
       var total = null, pdfTotal = null, mSum = null;
-      if (!supports || supports[it.k]) { pdfTotal = 0; contracts.forEach(function (c) { pdfTotal += (c.vals[it.k] || 0); }); }
+      if ((!supports || supports[it.k]) && !(it.custom && !(evidence[it.k] && evidence[it.k].length))) { pdfTotal = 0; contracts.forEach(function (c) { pdfTotal += (c.vals[it.k] || 0); }); }
       if (manualC) manualC.forEach(function (c) { if (c.vals[it.k] != null) mSum = (mSum || 0) + c.vals[it.k]; });
       pdfTotals[it.k] = pdfTotal;
       if (Object.prototype.hasOwnProperty.call(override, it.k) && override[it.k] != null) total = override[it.k];
@@ -12163,7 +12163,31 @@ var CVCore = (function () {
     return { rows: rows, before: cb, after: ca, dropCount: drop.length, replCount: repl.length };
   }
 
+  /* ---------- 내가 직접 추가하는 보장 항목 (리포트 표 맨 아래 줄에 붙음) ---------- */
+  function customGroups() {
+    var out = [];
+    SECTIONS.forEach(function (s) { s.groups.forEach(function (g) { out.push({ name: g.name, section: s.no + ' ' + s.title }); }); });
+    return out;
+  }
+  function addCustom(def) {
+    if (!def || !def.k || ITEM_BY_KEY[def.k]) return false;
+    var grp = null;
+    SECTIONS.forEach(function (s) { s.groups.forEach(function (g) { if (g.name === def.group) grp = g; }); });
+    if (!grp) return false;
+    var row = { k: def.k, label: String(def.label || '').trim(), custom: true, group: grp.name };
+    if (def.yn) { row.yn = true; row.tag = '[가입여부]'; } else row.rec = def.rec > 0 ? def.rec : 0;
+    grp.rows.push(row); ITEMS.push(row); ITEM_BY_KEY[row.k] = row;
+    return true;
+  }
+  function removeCustom(k) {
+    var it = ITEM_BY_KEY[k]; if (!it || !it.custom) return false;
+    SECTIONS.forEach(function (s) { s.groups.forEach(function (g) { g.rows = g.rows.filter(function (r) { return r !== it; }); }); });
+    ITEMS.splice(ITEMS.indexOf(it), 1); delete ITEM_BY_KEY[k];
+    return true;
+  }
+
   return {
+    addCustom: addCustom, removeCustom: removeCustom, customGroups: customGroups,
     parseAmt: parseAmt, fmtMan: fmtMan, norm: norm, SECTIONS: SECTIONS, ITEMS: ITEMS, ITEM_BY_KEY: ITEM_BY_KEY,
     classify: classify, classifyRow: classifyRow, rowFactor: rowFactor, MSUM_TEMPLATE: MSUM_TEMPLATE, buildMSummaryFromOcr: buildMSummaryFromOcr, compareModel: compareModel, statusOf: statusOf, parseMSummaryPages: parseMSummaryPages, parseXlsx: parseXlsx, parseSPages: parseSPages, parseMPages: parseMPages,
     detectPdfKind: detectPdfKind, compute: compute, fromFileName: fromFileName, cycleText: cycleText, XLSX_MAP: XLSX_MAP
@@ -12195,8 +12219,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CVCore;
     rec: lsGet('cv_rec', {}), assign: lsGet('cv_assign', {}), logos: lsGet('cv_logos', {}),
     open: {},
     plan: { keep: [], drop: [], repl: [], baseNote: '(종신보험·납입완료건 제외)', endNote: '' },
-    mid: 0
+    mid: 0,
+    custom: lsGet('cv_custom', [])
   };
+  // 저장해 둔 "내 추가 항목"을 리포트 표에 다시 붙인다 (이름·구분·권장금액만 저장, 고객 금액은 저장 안 함)
+  S.custom = (Array.isArray(S.custom) ? S.custom : []).filter(function (d) { return d && d.k && C.addCustom(d); });
 
   /* ---------- 라이브러리 지연 로딩 ---------- */
   function loadScript(src) {
@@ -12836,8 +12863,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CVCore;
 
   function renderExtras(model) {
     var box = $('cv_extra'), src = cur();
-    if (!src) { box.innerHTML = planSection() + recSection(); planUpdate(); return; }
-    var h = (src.aggregate ? manualSection() : '') + planSection() + cmpSection(), k;
+    if (!src) { box.innerHTML = customSection() + planSection() + recSection(); planUpdate(); return; }
+    var h = customSection() + (src.aggregate ? manualSection() : '') + planSection() + cmpSection(), k;
     // 1) 합산 근거
     h += '<details class="cv-det" data-id="ev"' + (S.open.ev ? ' open' : '') + '><summary>📎 항목별 합산 근거 (어떤 담보가 합쳐졌는지)</summary>';
     var any = false;
@@ -12887,6 +12914,32 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CVCore;
     }
     box.innerHTML = h;
     planUpdate(); manualPremLine(); cmpPreview();
+  }
+
+  function customSection() {
+    var h = '<details class="cv-det" data-id="custom"' + (S.open.custom ? ' open' : '') + '><summary>➕ 보장 항목 직접 추가 (리포트에 없는 특약)' + (S.custom.length ? ' · ' + S.custom.length + '개' : '') + '</summary>';
+    h += '<div class="sub" style="margin-top:0;">리포트 표에 없는 특약(예: 상급병실료, 치아, 운전자 등)을 <b>항목으로 추가</b>해요. 추가하면 해당 구분의 맨 아래 줄에 붙고, 총 보장금액 칸을 클릭하거나 아래 “회사별 상세가입현황 직접 입력”에서 금액을 적을 수 있어요. 항목 이름·구분·권장금액은 이 브라우저에 저장돼 다음에도 남고, 고객 금액은 저장되지 않아요.</div>';
+    h += '<div class="cv-opts">';
+    h += '<div class="grow"><label>항목 이름</label><input type="text" id="cv_cu_name" maxlength="30" placeholder="예: 상급병실료 차액" onkeydown="if(event.key===\'Enter\'){event.preventDefault();CVUI.customAdd();}"></div>';
+    h += '<div><label>들어갈 구분</label><select id="cv_cu_group">';
+    var lastSec = '';
+    C.customGroups().forEach(function (g) {
+      if (g.section !== lastSec) { if (lastSec) h += '</optgroup>'; h += '<optgroup label="' + esc(g.section) + '">'; lastSec = g.section; }
+      h += '<option value="' + esc(g.name) + '">' + esc(g.name) + '</option>';
+    });
+    h += (lastSec ? '</optgroup>' : '') + '</select></div>';
+    h += '<div><label>최소 권장금액 (만원)</label><input type="number" id="cv_cu_rec" min="0" step="1" placeholder="예: 5000"></div>';
+    h += '<div><label class="ck"><input type="checkbox" id="cv_cu_yn">가입 여부만 표시</label></div>';
+    h += '<div><button type="button" class="act" onclick="CVUI.customAdd()">+ 항목 추가</button></div>';
+    h += '</div>';
+    h += '<div id="cv_cu_err" class="sub" style="color:#b91c1c;margin:6px 0 0;"></div>';
+    if (S.custom.length) {
+      h += '<div class="cv-scroll" style="margin-top:8px;">' + S.custom.map(function (d) {
+        return '<div class="cv-um"><div class="nm">' + esc(d.label) + ' <span class="mu">(' + esc(d.group) + ' · ' + (d.yn ? '가입 여부만' : '권장 ' + C.fmtMan(d.rec || 0)) + ')</span></div><div class="am"></div>' +
+          '<button class="small secondary" onclick="CVUI.customDel(\'' + d.k + '\')">삭제</button></div>';
+      }).join('') + '</div>';
+    }
+    return h + '</details>';
   }
 
   function recSection() {
@@ -12998,6 +13051,32 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CVCore;
       lastModel = currentModel(); renderWarn(lastModel); renderReport(); cmpPreview();
     },
     resetRec: function () { S.rec = {}; lsSet('cv_rec', S.rec); renderAll(); },
+    customAdd: function () {
+      var nm = ($('cv_cu_name').value || '').trim(), grp = $('cv_cu_group').value, yn = $('cv_cu_yn').checked;
+      var rec = parseFloat($('cv_cu_rec').value), err = $('cv_cu_err');
+      if (!nm) { err.textContent = '항목 이름을 적어 주세요.'; return; }
+      if (!yn && !(rec > 0)) { err.textContent = '최소 권장금액(만원)을 적거나, “가입 여부만 표시”를 체크해 주세요.'; return; }
+      var dup = C.ITEMS.some(function (it) { return C.norm(it.label) === C.norm(nm); });
+      if (dup) { err.textContent = '같은 이름의 항목이 이미 있어요.'; return; }
+      var def = { k: 'x' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), label: nm, group: grp, yn: yn, rec: yn ? 0 : rec };
+      if (!C.addCustom(def)) { err.textContent = '항목을 추가하지 못했어요.'; return; }
+      S.custom.push(def); lsSet('cv_custom', S.custom); S.open.custom = true;
+      renderAll();
+    },
+    customDel: function (k) {
+      var d = S.custom.filter(function (x) { return x.k === k; })[0]; if (!d) return;
+      if (!window.confirm('“' + d.label + '” 항목을 삭제할까요? (입력해 둔 금액도 함께 사라져요)')) return;
+      C.removeCustom(k);
+      S.custom = S.custom.filter(function (x) { return x.k !== k; }); lsSet('cv_custom', S.custom);
+      delete S.rec[k]; lsSet('cv_rec', S.rec);
+      Object.keys(S.assign).forEach(function (n) { if (S.assign[n] === k) delete S.assign[n]; }); lsSet('cv_assign', S.assign);
+      S.sources.forEach(function (s) {
+        if (s.override) delete s.override[k];
+        if (s.manual) s.manual.contracts.forEach(function (c) { if (c.vals) delete c.vals[k]; });
+      });
+      S.plan.repl.forEach(function (r) { if (r.vals) delete r.vals[k]; });
+      S.open.custom = true; renderAll();
+    },
     assignRow: function (ui, key) {
       if (!key || !lastModel || !lastModel.unmapped[ui]) return;
       S.assign[lastModel.unmapped[ui].n] = key; lsSet('cv_assign', S.assign); renderAll();
