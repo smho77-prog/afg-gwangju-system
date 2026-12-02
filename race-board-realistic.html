@@ -124,9 +124,11 @@ body.t-hockey .run{background:linear-gradient(#f4faff,#d2e6f5);border-radius:1.4
 body.t-hockey .run::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:.3vw;background:rgba(220,38,38,.55)}
 body.t-hockey .av{bottom:calc(var(--lh)*.06)}
 /* 크로스컨트리 */
-body.t-xc .run{background:linear-gradient(#f8fbff,#dcebf7);border-radius:.8vh;box-shadow:inset 0 .3vh .8vh rgba(30,64,120,.25)}
-body.t-xc .run::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(120,160,200,.55),rgba(120,160,200,.55)) 0 86%/100% .25vh no-repeat,linear-gradient(rgba(120,160,200,.55),rgba(120,160,200,.55)) 0 94%/100% .25vh no-repeat}
-body.t-xc .av{bottom:calc(var(--lh)*.05)}
+body.t-xc #lanes{background-image:var(--xc-bg);background-size:100% 100%;background-position:center;background-repeat:no-repeat}
+body.t-xc .run{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0}
+body.t-xc .run::before,body.t-xc .run::after{display:none}
+body.t-xc .av{width:calc(var(--lh)*2.05);height:calc(var(--lh)*1.38);bottom:calc(var(--lh)*-.03)}
+body.t-xc .photo-athlete{filter:drop-shadow(0 .22vh .25vh rgba(5,25,50,.5))!important}
 
 /* ---------- 속보 티커 ---------- */
 #ticker{height:6.5vh;flex:none;display:flex;align-items:center;background:rgba(0,0,0,.55);border-top:.3vh solid rgba(255,255,255,.2);overflow:hidden}
@@ -579,6 +581,7 @@ function svgXc(c){
 function avatarFor(th,c,laneIndex){
   var sportIndex={ski:0,bob:1,snow:2,skate:3,curl:4,hockey:5,xc:6}[th];
   if(sportIndex===undefined)return '';
+  if(th==='xc')sportIndex=(laneIndex||0)%7;
   var teamHue=th==='snow'?[0,34,92,218,148,178,292][(laneIndex||0)%7]:0;
   return '<div class="photo-athlete" style="background-position:'+((sportIndex/6)*100)+'% center;--team-hue:'+teamHue+'deg;--lane-glow:'+c+'"></div>';
 }
@@ -958,6 +961,7 @@ window.__race={applyTheme:applyTheme,startDemo:startDemo};
 </script>
 <script>
 fetch('assets/winter-athletes.webp.b64').then(function(r){if(!r.ok)throw new Error('athlete asset unavailable');return r.text();}).then(function(b64){document.documentElement.style.setProperty('--athlete-sheet','url("data:image/webp;base64,'+b64.trim()+'")');}).catch(function(e){console.warn('Realistic athlete sprites not loaded:',e);});
+fetch('assets/snow-background.webp.b64').then(function(r){if(!r.ok)throw new Error('snow background unavailable');return r.text();}).then(function(b64){document.documentElement.style.setProperty('--xc-bg','url("data:image/webp;base64,'+b64.trim()+'")');}).catch(function(e){console.warn('Snow background not loaded:',e);});
 </script>
 </body>
 </html>
