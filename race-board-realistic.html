@@ -961,7 +961,7 @@ window.__race={applyTheme:applyTheme,startDemo:startDemo};
 </script>
 <script>
 fetch('assets/winter-athletes.webp.b64').then(function(r){if(!r.ok)throw new Error('athlete asset unavailable');return r.text();}).then(function(b64){document.documentElement.style.setProperty('--athlete-sheet','url("data:image/webp;base64,'+b64.trim()+'")');}).catch(function(e){console.warn('Realistic athlete sprites not loaded:',e);});
-fetch('assets/snow-background.webp.b64').then(function(r){if(!r.ok)throw new Error('snow background unavailable');return r.text();}).then(function(b64){if(b64.trim().length<30000)throw new Error('snow background asset incomplete');document.documentElement.style.setProperty('--xc-bg','url("data:image/webp;base64,'+b64.trim()+'")');}).catch(function(e){console.warn('Snow background not loaded:',e);});
+fetch('assets/snow-background.webp.b64').then(function(r){if(!r.ok)throw new Error('snow background unavailable');return r.text();}).then(function(b64){if(b64.trim().length<17000)throw new Error('snow background asset incomplete');document.documentElement.style.setProperty('--xc-bg','url("data:image/webp;base64,'+b64.trim()+'")');}).catch(function(e){console.warn('Snow background not loaded:',e);});
 </script>
 </body>
 </html>
