@@ -75,7 +75,7 @@ body.t-xc .goal::before{content:"🏆"}
 .lane.done .pct::before{content:"🎫 ";font-size:.7em}
 
 /* 아바타 */
-.av{position:absolute;left:calc(var(--p,0)*1%);bottom:calc(var(--lh)*.01);transform:translateX(-50%);width:calc(var(--lh)*1.55);height:calc(var(--lh)*1.2);transition:left 1.8s ease-in-out,bottom 1.8s ease-in-out;z-index:2;pointer-events:none}.av .photo-athlete{display:block;width:100%;height:100%;background-image:var(--athlete-sheet);background-repeat:no-repeat;background-size:700% 100%;animation:bob .45s ease-in-out infinite alternate;filter:drop-shadow(0 3px 3px #061326) drop-shadow(0 0 3px var(--lane-glow,#fff));}
+.av{position:absolute;left:calc(var(--p,0)*1%);bottom:calc(var(--lh)*.01);transform:translateX(-50%);width:calc(var(--lh)*1.55);height:calc(var(--lh)*1.2);transition:left 1.8s ease-in-out,bottom 1.8s ease-in-out;z-index:2;pointer-events:none}.av .photo-athlete{display:block;width:100%;height:100%;background-image:var(--athlete-sheet);background-repeat:no-repeat;background-size:700% 100%;animation:bob .45s ease-in-out infinite alternate;filter:hue-rotate(var(--team-hue,0deg)) saturate(1.55) drop-shadow(0 3px 3px #061326) drop-shadow(0 0 3px var(--lane-glow,#fff));}
 .av svg{display:block;width:100%;height:auto;overflow:visible;animation:bob .45s ease-in-out infinite alternate}
 @keyframes bob{to{transform:translateY(-3%)}}
 .lane.done .av svg{filter:drop-shadow(0 0 .9vh #ffd84d)}
@@ -104,9 +104,10 @@ body.t-bob .run{background:linear-gradient(#f0faff 0 14%,#78c2ee 14% 86%,#f0faff
 body.t-bob .run::before{content:"";position:absolute;left:0;right:0;top:50%;height:.22vh;background:repeating-linear-gradient(90deg,rgba(255,255,255,.8) 0 1.2vw,transparent 1.2vw 2.6vw)}
 body.t-bob .av{bottom:calc(var(--lh)*.08)}
 /* 스노보드 (내리막 슬로프) */
-body.t-snow .run{height:calc(var(--lh)*.96)}
-body.t-snow .run::before{content:"";position:absolute;inset:0;clip-path:polygon(0 48%,100% 98%,100% 100%,0 100%);background:linear-gradient(#fff 0,#f1f7fc 50%,#cfe2f1 100%);border-radius:0 0 .6vh .6vh;box-shadow:0 .2vh .6vh rgba(0,0,0,.25)}
-body.t-snow .av{width:calc(var(--lh)*.6);bottom:calc((52 - var(--b,0))*1% - var(--lh)*.04)}
+body.t-snow .run{height:calc(var(--lh)*.96);background:linear-gradient(180deg,#f7fcff 0%,#c6e8fb 12%,#6daedb 25%,#a8d8f2 42%,#f5fbff 54%,#78b9e3 70%,#4e91c5 86%,#dff3ff 100%);border-top:.42vh solid rgba(255,255,255,.95);border-bottom:.48vh solid rgba(10,45,80,.62);border-radius:.65vh;box-shadow:0 .45vh 1vh rgba(0,0,0,.34),inset 0 .35vh .8vh rgba(255,255,255,.58)}
+body.t-snow .run::before{content:"";position:absolute;inset:0;clip-path:none;border-radius:inherit;background:repeating-linear-gradient(168deg,transparent 0 8px,rgba(255,255,255,.17) 9px,transparent 11px 18px),radial-gradient(ellipse at 22% 20%,rgba(255,255,255,.72),transparent 26%),radial-gradient(ellipse at 72% 78%,rgba(220,246,255,.42),transparent 34%);opacity:.9;pointer-events:none}
+body.t-snow .run::after{content:"";position:absolute;left:0;right:0;top:-.5vh;height:.45vh;background:linear-gradient(90deg,rgba(255,255,255,.65),#fff 30%,rgba(255,255,255,.55) 70%,#fff);filter:blur(.12vh);pointer-events:none}
+body.t-snow .av{width:calc(var(--lh)*1.55);height:calc(var(--lh)*1.2);bottom:calc(var(--lh)*.01)}
 body.t-snow .goal{top:auto;bottom:0;transform:none;font-size:calc(var(--lh)*.5)}
 /* 스피드스케이팅 */
 body.t-skate .run{background:linear-gradient(#f2faff,#c7e5f7);border-radius:.8vh;box-shadow:0 .3vh .8vh rgba(0,0,0,.35)}
@@ -575,10 +576,11 @@ function svgXc(c){
   '<g class="xa2">'+xcArm()+'</g>'+
   '<circle cx="65" cy="8" r="7" fill="#f5cba7"/><path d="M57.5 7 Q65 -3 72.5 7Z" fill="'+c+'" stroke="#fff" stroke-width="1.2"/></svg>';
 }
-function avatarFor(th,c){
+function avatarFor(th,c,laneIndex){
   var sportIndex={ski:0,bob:1,snow:2,skate:3,curl:4,hockey:5,xc:6}[th];
   if(sportIndex===undefined)return '';
-  return '<div class="photo-athlete" style="background-position:'+((sportIndex/6)*100)+'% center;--lane-glow:'+c+'"></div>';
+  var teamHue=th==='snow'?[0,34,92,218,148,178,292][(laneIndex||0)%7]:0;
+  return '<div class="photo-athlete" style="background-position:'+((sportIndex/6)*100)+'% center;--team-hue:'+teamHue+'deg;--lane-glow:'+c+'"></div>';
 }
 function colorOf(i){return PAL[i%PAL.length];}
 
@@ -603,7 +605,7 @@ function applyTheme(th,silent){
   cfg.theme=th;if(!silent)saveCfg();
   document.body.className='t-'+th+(document.body.classList.contains('idle')?' idle':'');
   titles();
-  Object.keys(lanes).forEach(function(n){var L=lanes[n];L.av.innerHTML=avatarFor(th,L.color);});
+  Object.keys(lanes).forEach(function(n){var L=lanes[n];L.av.innerHTML=avatarFor(th,L.color,L.index);});
   [].forEach.call(document.querySelectorAll('#ctrl [data-th]'),function(b){b.classList.toggle('on',b.getAttribute('data-th')===th);});
   layout();
 }
@@ -613,10 +615,10 @@ function makeLane(name,idx){
    '<div class="run"><i class="tick" style="left:25%"></i><i class="tick" style="left:50%"></i><i class="tick" style="left:75%"></i><div class="av"></div><div class="goal"></div></div>'+
    '<div class="pct"></div>';
   var color=colorOf(idx);
-  var L={el:el,color:color,rank:el.querySelector('.rank'),amt:el.querySelector('small'),sm2:el.querySelector('.sm2'),pct:el.querySelector('.pct'),run:el.querySelector('.run'),av:el.querySelector('.av')};
+  var L={el:el,color:color,index:idx,rank:el.querySelector('.rank'),amt:el.querySelector('small'),sm2:el.querySelector('.sm2'),pct:el.querySelector('.pct'),run:el.querySelector('.run'),av:el.querySelector('.av')};
   el.querySelector('.n').textContent=name;
   el.querySelector('.dot').style.background=color;
-  L.av.innerHTML=avatarFor(theme(),color);
+  L.av.innerHTML=avatarFor(theme(),color,idx);
   var svg=L.av.firstChild;if(svg&&svg.style)svg.style.animationDelay=(-Math.random()*0.5)+'s';
   $('#lanes').appendChild(el);
   return L;
@@ -626,7 +628,7 @@ function syncLanes(){
   Object.keys(lanes).forEach(function(n){if(names.indexOf(n)<0){lanes[n].el.remove();delete lanes[n];}});
   names.forEach(function(n,i){
     if(!lanes[n])lanes[n]=makeLane(n,i);
-    else{lanes[n].color=colorOf(i);lanes[n].el.querySelector('.dot').style.background=lanes[n].color;lanes[n].av.innerHTML=avatarFor(theme(),lanes[n].color);}
+    else{lanes[n].color=colorOf(i);lanes[n].index=i;lanes[n].el.querySelector('.dot').style.background=lanes[n].color;lanes[n].av.innerHTML=avatarFor(theme(),lanes[n].color,i);}
   });
   var e=$('#empty');
   if(!names.length){if(!e){e=document.createElement('div');e.id='empty';e.textContent='설정(⚙️)에서 팀원 명단을 입력해 주세요';$('#lanes').appendChild(e);}}
