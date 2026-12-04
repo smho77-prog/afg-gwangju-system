@@ -1324,8 +1324,10 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
 
   <!-- 탭 1: DB 활용 관리 -->
   <div id="mon_openDb" class="card" style="padding:10px 18px;display:none;"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><b style="font-size:13px;margin-right:6px;">자료 넣기</b>
-    <button class="secondary small" data-k="upload" onclick="monToggleOpen('upload')">📥 DB 엑셀 올리기</button></div></div>
+    <button class="secondary small" data-k="upload" onclick="monToggleOpen('upload')">📥 DB 엑셀 올리기</button>
+    <button class="secondary small" data-k="assign" onclick="monToggleOpen('assign')">🗂️ DB 배정 이력</button></div></div>
   <div id="mon_viewUpload" style="display:none;"></div>
+  <div id="mon_viewAssign" style="display:none;"></div>
   <div id="mon_viewStatus"></div>
   <div id="mon_viewTrend" style="display:none;"></div>
 
@@ -4090,15 +4092,15 @@ async function monCommitExcel(){
 
 /* ---------- 화면 틀 ---------- */
 /* 콜 모니터링은 탭 3개(db / call / report). 예전 화면 이름(status·mgr·pick·daily·impact·improve·trend·upload)도 받아서 알맞은 탭으로 보낸다. */
-let monOpen = { upload: false, daily: false, pick: false, improve: false };
-const MON_TAB_OF = { status: 'db', mgr: 'db', trend: 'db', upload: 'db', pick: 'call', daily: 'call', impact: 'call', improve: 'call', flow: 'call', db: 'db', call: 'call', report: 'report' };
+let monOpen = { upload: false, assign: false, daily: false, pick: false, improve: false };
+const MON_TAB_OF = { status: 'db', mgr: 'db', trend: 'db', upload: 'db', assign: 'db', pick: 'call', daily: 'call', impact: 'call', improve: 'call', flow: 'call', db: 'db', call: 'call', report: 'report' };
 const MON_TAB_HELP = {
   db: '<b>팀장님들이 DB를 효율적으로 쓰고 있는지</b> 봅니다. 3회 미만 터치율, 가망·계약 전환, 놓친 재터치 건, 주별 변화를 확인해요. 올린 엑셀(<b>DB관리 탭과 별개</b>)을 기준으로 합니다.',
   call: '<b>통화 흐름 중 어디서 막히는지</b>, 콜량·시도 횟수가 잘 이루어지는지, 가망고객이 계약으로 이어지는지 봅니다. 자료는 "일일 입력"과 "점검 콜 코딩"으로 넣어요.',
   report: '위 두 탭의 자료로 <b>팀장 한 명의 면담 보고서</b>를 만듭니다. 파트 1은 활동량·DB, 파트 2는 콜 내용이에요. 인쇄/PDF 저장과 카톡용 요약 복사가 됩니다.'
 };
 function monSetView(v){
-  if (v === 'upload' || v === 'pick' || v === 'daily' || v === 'improve') monOpen[v] = true;
+  if (v === 'upload' || v === 'assign' || v === 'pick' || v === 'daily' || v === 'improve') monOpen[v] = true;
   monView = MON_TAB_OF[v] || 'db';
   monRender();
 }
@@ -4143,7 +4145,7 @@ function monRender(){
   const hp = document.getElementById('mon_tabHelp'); if (hp) hp.innerHTML = MON_TAB_HELP[monView] || '';
   const isDb = monView === 'db', isCall = monView === 'call', isRep = monView === 'report';
   const show = (id, on) => { const e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; };
-  show('mon_openDb', isDb); show('mon_viewUpload', isDb && monOpen.upload); show('mon_viewStatus', isDb); show('mon_viewTrend', isDb);
+  show('mon_openDb', isDb); show('mon_viewUpload', isDb && monOpen.upload); show('mon_viewAssign', isDb && monOpen.assign); show('mon_viewStatus', isDb); show('mon_viewTrend', isDb);
   show('mon_openCall', isCall); show('mon_viewDaily', isCall && monOpen.daily); show('mon_viewPick', isCall && monOpen.pick);
   show('mon_viewFlow', isCall); show('mon_viewImpact', isCall); show('mon_openImp', isCall); show('mon_viewImprove', isCall && monOpen.improve);
   show('mon_viewReport', isRep);
@@ -4160,7 +4162,7 @@ function monRender(){
   document.getElementById('mon_loadInfo').textContent = monLoaded
     ? `DB ${monRows.length.toLocaleString('ko-KR')}건 불러옴 (${DB_EXCLUDE_TYPES.join('·')} 제외 ${tracked.toLocaleString('ko-KR')}건)`
     : '';
-  if (isDb) { monRenderStatus(); monRenderTrend(); if (monOpen.upload) monRenderUpload(); }
+  if (isDb) { monRenderStatus(); monRenderTrend(); if (monOpen.upload) monRenderUpload(); if (monOpen.assign) dbaRender(); }
   if (isCall) {
     if (monOpen.daily) monRenderDaily();
     if (monOpen.pick) monRenderPick();
@@ -15492,6 +15494,385 @@ function actRender(){
     }
   }
   body.innerHTML = h;
+}
+</script>
+<script id="db_assign">
+/* ============================================================
+   DB 배정 이력 (콜 모니터링 > DB 활용 관리 > 🗂️ DB 배정 이력, 마스터 전용, 접두어 dba)
+   - 기존 db_customers / mon_customers 는 건드리지 않는다. 새 테이블 db_assignments · db_upload_batches 만 쓴다.
+   - 같은 고객코드라도 담당자가 바뀌면 새 배정(재분배)으로 쌓고, 이전 배정은 그대로 보존한다. 행을 지우지 않는다.
+   - 저장은 DB 함수 db_assign_apply 한 번으로 처리(중간에 실패하면 전부 취소).
+   ============================================================ */
+const DBA_SQL = `-- DB 배정 이력 (처음 한 번만 실행 · 기존 테이블은 건드리지 않음)
+create table if not exists db_upload_batches (
+  id bigint generated always as identity primary key,
+  uploaded_at timestamptz not null default now(),
+  upload_date date not null,
+  file_name text,
+  file_hash text unique,
+  row_count integer not null default 0,
+  range_from date,
+  range_to date,
+  managers text,
+  recall_judged boolean not null default false,
+  is_baseline boolean not null default false,
+  n_new integer not null default 0,
+  n_update integer not null default 0,
+  n_recall integer not null default 0,
+  n_redistrib integer not null default 0,
+  n_review integer not null default 0,
+  n_contract_kept integer not null default 0
+);
+create table if not exists db_assignments (
+  id bigint generated always as identity primary key,
+  customer_code text not null,
+  assign_seq integer not null default 1,
+  manager_name text not null,
+  db_type text,
+  source_type text not null default 'company',
+  distributed_at timestamptz,
+  first_seen_date date not null,
+  last_seen_date date not null,
+  touch_count integer not null default 0,
+  status text,
+  contract_count integer not null default 0,
+  is_current boolean not null default true,
+  recalled_suspected boolean not null default false,
+  recalled_first_seen date,
+  prev_assignment_id bigint references db_assignments(id),
+  is_baseline boolean not null default false,
+  needs_review boolean not null default false,
+  review_note text,
+  batch_id bigint references db_upload_batches(id),
+  last_batch_id bigint references db_upload_batches(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (customer_code, assign_seq)
+);
+create index if not exists db_assignments_mgr_idx on db_assignments (manager_name);
+create index if not exists db_assignments_cur_idx on db_assignments (is_current);
+create or replace function db_assign_apply(p_batch jsonb, p_new jsonb, p_upd jsonb)
+returns bigint language plpgsql set statement_timeout = '60s' as $$
+declare bid bigint;
+begin
+  insert into db_upload_batches (upload_date, file_name, file_hash, row_count, range_from, range_to, managers, recall_judged, is_baseline, n_new, n_update, n_recall, n_redistrib, n_review, n_contract_kept)
+  values ((p_batch->>'upload_date')::date, p_batch->>'file_name', nullif(p_batch->>'file_hash',''), coalesce((p_batch->>'row_count')::int,0),
+    nullif(p_batch->>'range_from','')::date, nullif(p_batch->>'range_to','')::date, p_batch->>'managers',
+    coalesce((p_batch->>'recall_judged')::boolean,false), coalesce((p_batch->>'is_baseline')::boolean,false),
+    coalesce((p_batch->>'n_new')::int,0), coalesce((p_batch->>'n_update')::int,0), coalesce((p_batch->>'n_recall')::int,0),
+    coalesce((p_batch->>'n_redistrib')::int,0), coalesce((p_batch->>'n_review')::int,0), coalesce((p_batch->>'n_contract_kept')::int,0))
+  returning id into bid;
+
+  update db_assignments a set
+    db_type = u.db_type, distributed_at = u.distributed_at, touch_count = u.touch_count, status = u.status,
+    contract_count = u.contract_count, last_seen_date = u.last_seen_date, is_current = u.is_current,
+    recalled_suspected = u.recalled_suspected, recalled_first_seen = u.recalled_first_seen,
+    needs_review = u.needs_review, review_note = u.review_note, last_batch_id = bid, updated_at = now()
+  from jsonb_to_recordset(p_upd) as u(id bigint, db_type text, distributed_at timestamptz, touch_count int, status text,
+    contract_count int, last_seen_date date, is_current boolean, recalled_suspected boolean, recalled_first_seen date,
+    needs_review boolean, review_note text)
+  where a.id = u.id;
+
+  insert into db_assignments (customer_code, assign_seq, manager_name, db_type, source_type, distributed_at, first_seen_date, last_seen_date,
+    touch_count, status, contract_count, is_current, prev_assignment_id, is_baseline, needs_review, review_note, batch_id, last_batch_id)
+  select r.customer_code, r.assign_seq, r.manager_name, r.db_type, coalesce(r.source_type,'company'), r.distributed_at, r.first_seen_date, r.last_seen_date,
+    coalesce(r.touch_count,0), r.status, coalesce(r.contract_count,0), coalesce(r.is_current,true), r.prev_assignment_id,
+    coalesce(r.is_baseline,false), coalesce(r.needs_review,false), r.review_note, bid, bid
+  from jsonb_to_recordset(p_new) as r(customer_code text, assign_seq int, manager_name text, db_type text, source_type text,
+    distributed_at timestamptz, first_seen_date date, last_seen_date date, touch_count int, status text, contract_count int,
+    is_current boolean, prev_assignment_id bigint, is_baseline boolean, needs_review boolean, review_note text);
+  return bid;
+end $$;
+grant select, insert, update on db_assignments, db_upload_batches to anon, authenticated;
+grant execute on function db_assign_apply(jsonb, jsonb, jsonb) to anon, authenticated;`;
+
+let dbaRows = [], dbaBatches = [], dbaLoaded = false, dbaLoading = false, dbaErr = '';
+let dbaPending = null;   // { list, invalid, dup, total, fileName, hash, dupBatch, from, to, judge, plan }
+let dbaMsg = '';
+let dbaLookup = '';
+
+function dbaYmd(v){ const d = dbTs(v); return d ? monYmd(d) : null; }
+function dbaMin(v){ const d = dbTs(v); return d ? Math.floor(d.getTime() / 60000) : null; }
+function dbaIsIntro(t){ return (t || '') === '신규'; }
+function dbaNoRecall(t){ return DB_EXCLUDE_TYPES.indexOf(t || '') >= 0; }
+
+async function dbaLoad(){
+  dbaLoading = true; dbaErr = '';
+  try{
+    if (!sb) throw new Error('DB 연결이 아직 준비되지 않았습니다.');
+    dbaRows = await monFetchAll('db_assignments');
+    dbaBatches = await monFetchAll('db_upload_batches');
+    dbaLoaded = true;
+  }catch(e){
+    dbaRows = []; dbaBatches = []; dbaLoaded = false;
+    dbaErr = (e && e.message) ? e.message : String(e);
+  }
+  dbaLoading = false;
+}
+function dbaLatestMap(){
+  const m = new Map();
+  dbaRows.forEach(r => { const o = m.get(r.customer_code); if (!o || r.assign_seq > o.assign_seq) m.set(r.customer_code, r); });
+  return m;
+}
+
+/* ---------- 비교 계산 (저장하지 않고 계획만 만든다) ---------- */
+function dbaMakePlan(list, from, to, judge){
+  const today = monToday();
+  const latest = dbaLatestMap();
+  const baseline = dbaRows.length === 0;
+  const P = { today: today, baseline: baseline, news: [], upds: [], nNew: 0, nUpdate: 0, nSame: 0, nRedis: 0, nRecall: 0, nReappear: 0, nReview: 0,
+    nContractKept: 0, nIntroSkip: 0, nNoDate: 0, nOutRange: 0, redisList: [], recallList: [], reviewList: [] };
+  const fileCodes = new Set(list.map(x => x.customer_code));
+  const mgrSet = new Set(list.map(x => x.manager_name));
+  list.forEach(x => {
+    const ex = latest.get(x.customer_code);
+    const base = { customer_code: x.customer_code, manager_name: x.manager_name, db_type: x.db_type, source_type: dbaIsIntro(x.db_type) ? 'intro' : 'company',
+      distributed_at: x.distributed_at, first_seen_date: today, last_seen_date: today, touch_count: x.touch_count || 0, status: x.status,
+      contract_count: x.contract_count || 0, is_current: true, prev_assignment_id: null, is_baseline: false, needs_review: false, review_note: null };
+    if (!ex) {
+      P.news.push(Object.assign(base, { assign_seq: 1, is_baseline: baseline }));
+      P.nNew++;
+      return;
+    }
+    if (ex.manager_name !== x.manager_name) {
+      /* 담당자가 바뀜 = 재분배. 이전 배정은 지우지 않고 '회수 확인' 표시만 한다 */
+      P.upds.push(dbaUpd(ex, { is_current: false, recalled_suspected: true, recalled_first_seen: ex.recalled_first_seen || today }));
+      P.news.push(Object.assign(base, { assign_seq: ex.assign_seq + 1, prev_assignment_id: ex.id }));
+      P.nRedis++;
+      P.redisList.push({ code: x.customer_code, from: ex.manager_name, to: x.manager_name, touch: x.touch_count || 0 });
+      return;
+    }
+    /* 같은 담당자 */
+    const notes = [];
+    let keepTouch = false, keepDist = false;
+    const oldMin = dbaMin(ex.distributed_at), newMin = dbaMin(x.distributed_at);
+    if (oldMin !== null && newMin !== null && oldMin !== newMin) { keepDist = true; notes.push('분배일시가 ' + (dbaYmd(ex.distributed_at) || '-') + ' → ' + (dbaYmd(x.distributed_at) || '-') + '로 바뀜'); }
+    if ((x.touch_count || 0) < (Number(ex.touch_count) || 0)) { keepTouch = true; notes.push('터치횟수가 ' + ex.touch_count + ' → ' + (x.touch_count || 0) + '로 줄었는데 담당자는 같음'); }
+    const wasRecalled = !!ex.recalled_suspected;
+    const nu = {
+      db_type: x.db_type, distributed_at: keepDist ? ex.distributed_at : (x.distributed_at || ex.distributed_at),
+      touch_count: keepTouch ? ex.touch_count : (x.touch_count || 0), status: x.status, contract_count: x.contract_count || 0,
+      last_seen_date: today, is_current: true, recalled_suspected: false, recalled_first_seen: null,
+      needs_review: notes.length ? true : !!ex.needs_review, review_note: notes.length ? notes.join(' / ') : (ex.review_note || null)
+    };
+    const same = ex.db_type === nu.db_type && dbaMin(ex.distributed_at) === dbaMin(nu.distributed_at) && Number(ex.touch_count) === nu.touch_count
+      && ex.status === nu.status && Number(ex.contract_count) === nu.contract_count && ex.last_seen_date === today && ex.is_current && !wasRecalled
+      && !!ex.needs_review === nu.needs_review && (ex.review_note || null) === nu.review_note;
+    if (same) { P.nSame++; return; }
+    P.upds.push(Object.assign({ id: ex.id }, nu));
+    if (notes.length) { P.nReview++; P.reviewList.push({ code: x.customer_code, mgr: x.manager_name, note: notes.join(' / ') }); }
+    if (wasRecalled) P.nReappear++; else P.nUpdate++;
+  });
+  /* 회수 추정: 지정한 팀장·분배일 범위 안에서 사라진 미체결 DB만 */
+  if (judge && !baseline) {
+    latest.forEach(ex => {
+      if (fileCodes.has(ex.customer_code)) return;
+      if (!ex.is_current || ex.recalled_suspected) return;
+      if (dbaNoRecall(ex.db_type)) { P.nIntroSkip++; return; }
+      if (!mgrSet.has(ex.manager_name)) return;
+      const d = dbaYmd(ex.distributed_at);
+      if (!d) { P.nNoDate++; return; }
+      if ((from && d < from) || (to && d > to)) { P.nOutRange++; return; }
+      if (ex.status === '계약완료' || Number(ex.contract_count) > 0) { P.nContractKept++; return; }
+      P.upds.push(dbaUpd(ex, { is_current: false, recalled_suspected: true, recalled_first_seen: today }));
+      P.nRecall++;
+      P.recallList.push({ code: ex.customer_code, mgr: ex.manager_name, dist: d });
+    });
+  }
+  return P;
+}
+/* 기존 행의 값은 그대로 두고 지정한 칸만 바꾼 '수정' 데이터 */
+function dbaUpd(ex, ch){
+  return Object.assign({ id: ex.id, db_type: ex.db_type, distributed_at: ex.distributed_at, touch_count: ex.touch_count, status: ex.status,
+    contract_count: ex.contract_count, last_seen_date: ex.last_seen_date, is_current: ex.is_current, recalled_suspected: ex.recalled_suspected,
+    recalled_first_seen: ex.recalled_first_seen, needs_review: ex.needs_review, review_note: ex.review_note }, ch);
+}
+
+/* ---------- 엑셀 읽기 ---------- */
+async function dbaSha(buf){
+  try{
+    if (!(window.crypto && crypto.subtle)) return '';
+    const h = await crypto.subtle.digest('SHA-256', buf);
+    return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }catch(e){ return ''; }
+}
+function dbaHandleExcel(event){
+  const file = event.target.files[0];
+  if (!file) return;
+  const st = document.getElementById('dba_status');
+  st.style.color = ''; st.textContent = '읽는 중...';
+  const reader = new FileReader();
+  reader.onload = async function(e){
+    try{
+      if (!dbaLoaded) await dbaLoad();
+      if (!dbaLoaded) { st.style.color = 'var(--red)'; st.textContent = '❌ 배정 이력 테이블을 불러오지 못했습니다. 아래 SQL 안내를 먼저 실행해주세요.'; dbaRender(); return; }
+      const hash = await dbaSha(e.target.result);
+      const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      if (!rows.length) { st.style.color = 'var(--red)'; st.textContent = '❌ 데이터가 없는 파일입니다.'; return; }
+      const headers = Object.keys(rows[0]).map(h => h.trim());
+      const missing = ['고객코드', '담당자명', '상담상태'].filter(h => headers.indexOf(h) < 0);
+      if (missing.length) { st.style.color = 'var(--red)'; st.textContent = '❌ 필수 컬럼을 찾지 못했습니다: ' + missing.join(', ') + ' (회사 전산 DB 엑셀 원본인지 확인해주세요)'; return; }
+      const byCode = new Map();
+      let invalid = 0, dup = 0;
+      rows.forEach(r => {
+        const m = dbMapExcelRow(r);
+        if (!m) { invalid++; return; }
+        if (byCode.has(m.customer_code)) dup++;
+        byCode.set(m.customer_code, m);
+      });
+      const list = Array.from(byCode.values());
+      if (!list.length) { st.style.color = 'var(--red)'; st.textContent = '❌ 반영할 수 있는 행이 없습니다.'; return; }
+      let mn = '', mx = '';
+      list.forEach(x => { const d = dbaYmd(x.distributed_at); if (!d) return; if (!mn || d < mn) mn = d; if (!mx || d > mx) mx = d; });
+      const dupBatch = hash ? dbaBatches.find(b => b.file_hash === hash) : null;
+      dbaPending = { list: list, invalid: invalid, dup: dup, total: rows.length, fileName: file.name, hash: hash, dupBatch: dupBatch || null, from: mn, to: mx, judge: true, plan: null };
+      dbaPending.plan = dbaMakePlan(list, mn, mx, true);
+      st.textContent = `✓ ${rows.length.toLocaleString('ko-KR')}행을 읽었습니다. 아래 미리보기를 확인한 뒤 “이력에 반영”을 눌러주세요. (아직 저장 전입니다)`;
+      dbaRenderPreview();
+    }catch(err){
+      console.error(err);
+      st.style.color = 'var(--red)'; st.textContent = '❌ 파일을 읽는 중 오류: ' + err.message;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+function dbaReplan(){
+  const p = dbaPending; if (!p) return;
+  const f = document.getElementById('dba_from'), t = document.getElementById('dba_to'), j = document.getElementById('dba_judge');
+  if (f) p.from = f.value; if (t) p.to = t.value; if (j) p.judge = j.checked;
+  p.plan = dbaMakePlan(p.list, p.from, p.to, p.judge);
+  dbaRenderPreview();
+}
+function dbaCancel(){
+  dbaPending = null;
+  const c = document.getElementById('dba_preview'); if (c) { c.style.display = 'none'; c.innerHTML = ''; }
+  const f = document.getElementById('dba_file'); if (f) f.value = '';
+  const st = document.getElementById('dba_status'); if (st) st.textContent = '';
+}
+
+/* ---------- 미리보기 ---------- */
+function dbaRenderPreview(){
+  const p = dbaPending, card = document.getElementById('dba_preview');
+  if (!p || !card) return;
+  const P = p.plan;
+  card.style.display = '';
+  const mgrs = Array.from(new Set(p.list.map(x => x.manager_name)));
+  const stat = (n, label, color, tip) => `<div style="min-width:104px;padding:8px 12px;background:#F7F5EF;border-radius:8px;"><div style="font-size:11.5px;color:var(--muted);">${label}</div><div style="font-size:20px;font-weight:700;color:${color};">${n.toLocaleString('ko-KR')}</div>${tip ? `<div style="font-size:11px;color:var(--muted);">${tip}</div>` : ''}</div>`;
+  const li = (arr, f, n) => arr.slice(0, n).map(f).join('') + (arr.length > n ? `<div class="sub" style="margin:2px 0 0;">… 외 ${arr.length - n}건</div>` : '');
+  const ex = (title, arr, f) => arr.length ? `<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:13px;font-weight:600;">${title} (${arr.length}건) 자세히</summary><div style="font-size:12.5px;line-height:1.7;margin-top:4px;">${li(arr, f, 30)}</div></details>` : '';
+  const blocked = !!p.dupBatch;
+  card.innerHTML = `<div style="font-weight:700;margin-bottom:6px;">업로드 미리보기 <span style="font-weight:400;font-size:12px;color:var(--muted);">(저장 전 · 관리자 확인용)</span></div>
+    <div style="font-size:13px;line-height:1.7;">파일 <b>${escapeHtml(p.fileName)}</b> · ${p.total.toLocaleString('ko-KR')}행 → 고객 ${p.list.length.toLocaleString('ko-KR')}건 · 팀장 ${mgrs.length}명
+      ${(p.invalid || p.dup) ? `<br><span style="color:var(--amber);font-size:12px;">제외/정리: 고객코드·담당자 없음 ${p.invalid}행 · 파일 내 중복 ${p.dup}행(마지막 행 기준)</span>` : ''}</div>
+    ${blocked ? `<div style="margin:10px 0;padding:10px 12px;background:var(--amber-bg);color:var(--amber);border-radius:8px;font-size:13px;">이미 반영한 파일입니다 (${escapeHtml(String(p.dupBatch.upload_date || ''))} 업로드). 같은 파일을 다시 반영해도 바뀌는 것이 없어서 막아 두었습니다. 다른 날 받은 파일을 올려주세요.</div>` : ''}
+    ${P.baseline ? `<div style="margin:10px 0;padding:10px 12px;background:#EEF3FB;border-radius:8px;font-size:13px;">처음 올리는 파일이라 <b>“기준 자료”</b>로 저장됩니다. 비교할 이전 기록이 없어서 회수·재분배는 계산하지 않고, 이후 업로드부터 이력이 쌓입니다. 과거 회수된 DB는 만들어 넣지 않습니다.</div>` : ''}
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;">
+      ${stat(P.nNew, '신규 배정', 'var(--green)')}
+      ${stat(P.nUpdate + P.nReappear, '기존 갱신', 'var(--ink)', P.nSame ? `변화 없음 ${P.nSame.toLocaleString('ko-KR')}건 별도` : '')}
+      ${stat(P.nRedis, '재분배', '#7B4FB5', '담당자 바뀜')}
+      ${stat(P.nRecall, '회수 추정', 'var(--red)', '지우지 않고 표시만')}
+      ${stat(P.nReview, '확인 대상', 'var(--amber)', '자동 확정 안 함')}
+    </div>
+    ${P.baseline ? '' : `<div style="padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px;">
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px;">회수 추정 범위 <span style="font-weight:400;color:var(--muted);font-size:12px;">— 이 파일에 포함된 팀장 ${mgrs.length}명의 DB 중, 아래 분배일 범위 안에서 파일에서 사라진 미체결 DB만 회수로 봅니다.</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;">
+        분배일 <input type="date" id="dba_from" value="${escAttr(p.from || '')}" onchange="dbaReplan()" style="width:auto;"> ~ <input type="date" id="dba_to" value="${escAttr(p.to || '')}" onchange="dbaReplan()" style="width:auto;">
+        <label style="display:inline-flex;gap:5px;align-items:center;margin-left:8px;"><input type="checkbox" id="dba_judge" style="width:auto;" ${p.judge ? 'checked' : ''} onchange="dbaReplan()">회수 추정 계산하기</label>
+      </div>
+      <div class="sub" style="margin:6px 0 0;">회사 전산에서 일부만 조회한 파일이면 체크를 끄세요(그러면 회수 추정은 하지 않고 신규·갱신·재분배만 반영). 범위 밖이거나 분배일이 없는 DB는 건드리지 않습니다.</div>
+      <div class="sub" style="margin:4px 0 0;">계약완료 DB ${P.nContractKept.toLocaleString('ko-KR')}건은 회수 대상에서 제외(이력 보존) · 신규·카카오페이 ${P.nIntroSkip}건 제외 · 범위 밖 ${P.nOutRange}건 · 분배일 없음 ${P.nNoDate}건</div>
+    </div>`}
+    ${P.nReappear ? `<div class="sub" style="margin:0 0 6px;">회수 추정이었다가 이번 파일에 다시 나타나 표시를 푼 DB: ${P.nReappear}건</div>` : ''}
+    ${ex('재분배', P.redisList, x => `<div>${escapeHtml(x.code)} · ${escapeHtml(x.from)} → <b>${escapeHtml(x.to)}</b> · 새 터치횟수 ${x.touch}</div>`)}
+    ${ex('확인 대상 (담당자는 같은데 값이 이상한 건)', P.reviewList, x => `<div>${escapeHtml(x.code)} · ${escapeHtml(x.mgr)} · ${escapeHtml(x.note)}</div>`)}
+    ${ex('회수 추정', P.recallList, x => `<div>${escapeHtml(x.code)} · ${escapeHtml(x.mgr)} · 분배일 ${escapeHtml(x.dist)}</div>`)}
+    <div style="display:flex;gap:8px;margin-top:12px;"><button class="act" id="dba_commitBtn" onclick="dbaCommit()" ${blocked ? 'disabled' : ''}>이력에 반영</button><button class="secondary" onclick="dbaCancel()">취소</button></div>
+    <div class="sub" style="margin:6px 0 0;">반영은 한 번에 처리되어, 중간에 실패하면 아무것도 바뀌지 않습니다. 기존 DB관리·콜 모니터링 데이터는 영향 없습니다.</div>`;
+}
+
+/* ---------- 반영 ---------- */
+async function dbaCommit(){
+  const p = dbaPending; if (!p || p.dupBatch) return;
+  const P = p.plan;
+  const lines = [`신규 ${P.nNew}건 · 기존 갱신 ${P.nUpdate + P.nReappear}건 · 재분배 ${P.nRedis}건 · 회수 추정 ${P.nRecall}건 · 확인 대상 ${P.nReview}건`, '', '이 내용으로 배정 이력에 반영할까요? (기존 이력은 삭제되지 않습니다)'];
+  if (!confirm(lines.join('\n'))) return;
+  const btn = document.getElementById('dba_commitBtn'); if (btn) btn.disabled = true;
+  const st = document.getElementById('dba_status'); st.style.color = ''; st.textContent = '저장 중...';
+  try{
+    const batch = { upload_date: P.today, file_name: p.fileName, file_hash: p.hash || '', row_count: p.list.length, range_from: P.baseline ? '' : (p.from || ''), range_to: P.baseline ? '' : (p.to || ''),
+      managers: Array.from(new Set(p.list.map(x => x.manager_name))).join(','), recall_judged: !!(p.judge && !P.baseline), is_baseline: P.baseline,
+      n_new: P.nNew, n_update: P.nUpdate + P.nReappear, n_recall: P.nRecall, n_redistrib: P.nRedis, n_review: P.nReview, n_contract_kept: P.nContractKept };
+    const { error } = await sb.rpc('db_assign_apply', { p_batch: batch, p_new: P.news, p_upd: P.upds });
+    if (error) throw error;
+    const msg = `✓ 반영 완료 — 신규 ${P.nNew} · 갱신 ${P.nUpdate + P.nReappear} · 재분배 ${P.nRedis} · 회수 추정 ${P.nRecall} · 확인 대상 ${P.nReview}`;
+    dbaPending = null;
+    await dbaLoad();
+    dbaMsg = msg;
+    dbaRender();
+  }catch(e){
+    console.error(e);
+    st.style.color = 'var(--red)';
+    const m = (e && e.message) || String(e);
+    st.textContent = '❌ 저장 실패 (아무것도 바뀌지 않았습니다): ' + m + (/duplicate|file_hash/i.test(m) ? ' — 이미 반영된 파일입니다.' : ' (처음이라면 아래 SQL을 먼저 실행해주세요)');
+    if (btn) btn.disabled = false;
+  }
+}
+async function dbaResolve(id){
+  const { error } = await sb.from('db_assignments').update({ needs_review: false, updated_at: new Date().toISOString() }).eq('id', id);
+  if (error) { alert('처리 실패: ' + error.message); return; }
+  const r = dbaRows.find(x => Number(x.id) === Number(id)); if (r) r.needs_review = false;
+  dbaRender();
+}
+
+/* ---------- 화면 ---------- */
+function dbaSetLookup(v){ dbaLookup = (v || '').trim(); const el = document.getElementById('dba_lookupOut'); if (el) el.innerHTML = dbaLookupHtml(); }
+function dbaLookupHtml(){
+  if (!dbaLookup) return '';
+  const rows = dbaRows.filter(r => (r.customer_code || '').toLowerCase() === dbaLookup.toLowerCase()).sort((a, b) => a.assign_seq - b.assign_seq);
+  if (!rows.length) return '<div class="sub" style="margin:6px 0 0;">이 고객코드의 배정 이력이 없습니다.</div>';
+  return '<div style="overflow-x:auto;margin-top:6px;"><table style="min-width:620px;"><thead><tr><th>순번</th><th>담당</th><th>DB구분</th><th>분배일</th><th>터치</th><th>상태</th><th>보유</th><th>비고</th></tr></thead><tbody>' +
+    rows.map(r => `<tr><td>${r.assign_seq}</td><td>${escapeHtml(r.manager_name)}</td><td>${escapeHtml(r.db_type || '')}</td><td>${escapeHtml(dbaYmd(r.distributed_at) || '-')}</td><td>${r.touch_count}</td><td>${escapeHtml(r.status || '')}</td>
+      <td>${r.is_current ? '현재 보유' : '보유 아님'}</td><td style="font-size:12px;">${r.recalled_suspected ? '회수 추정(' + escapeHtml(r.recalled_first_seen || '') + ' 첫 확인)' : ''}${r.is_baseline ? ' 기준자료' : ''}${r.needs_review ? ' ⚠확인대상' : ''}</td></tr>`).join('') + '</tbody></table></div>';
+}
+function dbaRender(){
+  const el = document.getElementById('mon_viewAssign');
+  if (!el) return;
+  if (!dbaLoaded && !dbaLoading && !dbaErr) { dbaLoad().then(dbaRender); }
+  const sqlBox = (!dbaLoaded && !dbaLoading) ? `<div style="margin-top:10px;padding:10px 12px;background:var(--amber-bg);border-radius:8px;font-size:13px;">
+      <b>처음 한 번 Supabase SQL Editor에서 아래 SQL을 실행해야 합니다.</b> (새 테이블 2개와 저장 함수 1개만 만들고, 기존 테이블은 건드리지 않습니다)
+      ${dbaErr ? `<div style="color:var(--red);font-size:12px;margin-top:4px;">불러오기 오류: ${escapeHtml(dbaErr)}</div>` : ''}
+      <div style="margin:8px 0;"><button class="secondary small" id="dba_sqlBtn" onclick="monCopy(DBA_SQL, this)">SQL 복사</button></div>
+      <pre style="max-height:160px;overflow:auto;font-size:11px;background:#fff;padding:8px;border-radius:6px;white-space:pre-wrap;">${escapeHtml(DBA_SQL)}</pre></div>` : '';
+  const cur = dbaRows.filter(r => r.is_current).length;
+  const rec = dbaRows.filter(r => r.recalled_suspected).length;
+  const codesMulti = new Set(dbaRows.filter(r => r.assign_seq > 1).map(r => r.customer_code)).size;
+  const review = dbaRows.filter(r => r.needs_review);
+  const last = dbaBatches.length ? dbaBatches.slice().sort((a, b) => String(b.uploaded_at).localeCompare(String(a.uploaded_at)))[0] : null;
+  const info = dbaLoaded
+    ? (dbaRows.length ? `배정 ${dbaRows.length.toLocaleString('ko-KR')}건 · 현재 보유 <b>${cur.toLocaleString('ko-KR')}</b> · 회수 추정 <b>${rec.toLocaleString('ko-KR')}</b> · 재분배된 고객 <b>${codesMulti.toLocaleString('ko-KR')}</b>명 · 업로드 ${dbaBatches.length}회 (마지막 ${last ? escapeHtml(String(last.upload_date)) : '-'})`
+      : '아직 올린 자료가 없습니다. 첫 업로드가 “기준 자료”가 됩니다.')
+    : (dbaLoading ? '불러오는 중...' : '<span style="color:var(--red);">배정 이력을 불러오지 못했습니다.</span>');
+  const revHtml = review.length ? `<div class="card"><div style="font-weight:700;margin-bottom:4px;">⚠ 확인이 필요한 DB (${review.length}건)</div>
+      <div class="sub" style="margin-bottom:8px;">담당자는 그대로인데 터치횟수가 줄었거나 분배일시가 바뀐 건입니다. 자동으로 재분배라고 확정하지 않았습니다. 회사 전산에서 확인한 뒤 “확인 완료”를 누르세요.</div>
+      <div style="overflow-x:auto;"><table style="min-width:560px;"><thead><tr><th>고객코드</th><th>담당</th><th>내용</th><th></th></tr></thead><tbody>${review.slice(0, 50).map(r => `<tr><td>${escapeHtml(r.customer_code)}</td><td>${escapeHtml(r.manager_name)}</td><td style="font-size:12px;">${escapeHtml(r.review_note || '')}</td><td><button class="secondary small" onclick="dbaResolve(${Number(r.id)})">확인 완료</button></td></tr>`).join('')}</tbody></table></div>
+      ${review.length > 50 ? `<div class="sub">… 외 ${review.length - 50}건</div>` : ''}</div>` : '';
+  const keepPreview = !!dbaPending;
+  el.innerHTML = `<div class="card">
+      <div style="font-weight:700;margin-bottom:4px;">🗂️ DB 배정 이력</div>
+      <div class="sub" style="margin-bottom:10px;">회사 전산 DB 엑셀을 올릴 때마다 <b>누가 언제부터 어떤 DB를 갖고 있었는지</b>를 쌓아 둡니다. 같은 고객코드라도 담당자가 바뀌면 새 배정으로 남고 이전 기록은 지워지지 않습니다. 이 기능은 DB관리·콜 모니터링의 기존 DB와 <b>별개</b>이며, 교체 업로드를 해도 영향을 받지 않습니다. 이력은 처음 올린 시점부터 쌓입니다(그 이전에 회수된 DB는 알 수 없습니다).</div>
+      <div style="font-size:13px;margin-bottom:12px;padding:9px 12px;background:#F7F5EF;border-radius:8px;">${info}</div>
+      ${dbaMsg ? `<div style="font-size:13px;margin-bottom:10px;color:var(--green);">${escapeHtml(dbaMsg)}</div>` : ''}
+      <input type="file" id="dba_file" accept=".xlsx,.xls" onchange="dbaMsg='';dbaHandleExcel(event)" style="max-width:360px;" ${dbaLoaded ? '' : 'disabled'}>
+      <div id="dba_status" style="font-size:12.5px;margin-top:8px;"></div>
+      ${sqlBox}
+    </div>
+    <div class="card" id="dba_preview" style="display:none;"></div>
+    ${revHtml}
+    ${dbaLoaded && dbaRows.length ? `<div class="card"><div style="font-weight:700;margin-bottom:6px;">🔎 고객코드로 배정 이력 보기</div>
+      <input type="text" id="dba_lookup" value="${escAttr(dbaLookup)}" placeholder="예: DB-00349933" oninput="dbaSetLookup(this.value)" style="max-width:260px;">
+      <div id="dba_lookupOut">${dbaLookupHtml()}</div></div>` : ''}`;
+  if (keepPreview) { dbaRenderPreview(); const st = document.getElementById('dba_status'); if (st && dbaPending) st.textContent = '아래 미리보기를 확인한 뒤 “이력에 반영”을 눌러주세요. (아직 저장 전입니다)'; }
 }
 </script>
 </body>
