@@ -35,7 +35,8 @@
 | 탭 | 공개 범위 | 주요 테이블 |
 |---|---|---|
 | 🏠 오늘의 할 일 (홈, 첫 화면) | 본인 담당 / 마스터 전체 | 새 테이블 없음 — `reservations`·`contracts`·`db_customers`를 읽어 모아 보여줌 |
-| 📋 보험사별 변동사항 (홈 바로 아래, 예전 이름: 보험사 상황판) | 조회 전체 / 올리기는 **마스터** | 새 테이블 없음 — Supabase Storage 보관함 `board-slides` (PDF + `manifest.json`) |
+| 📝 일일영업일지 (🏠 오늘의 할 일 바로 아래, `panel-dailylog`, 코드 `<script id="daily_log">`, 접두어 `dl`) | 팀장은 본인만 / 마스터는 전체 | `daily_activity`(칸 추가), `daily_prospects`(칸 추가), `reservations`(칸 추가), `activity_log`(신규) |
+| 📋 보험사별 변동사항 (🏠 오늘의 할 일·📝 일일영업일지 아래, 예전 이름: 보험사 상황판) | 조회 전체 / 올리기는 **마스터** | 새 테이블 없음 — Supabase Storage 보관함 `board-slides` (PDF + `manifest.json`) |
 | 📢 보험사 공지 (📋 보험사별 변동사항 바로 아래) | 조회 전체 / 작성·수정은 **마스터** | `insurer_notices`, `insurer_notice_images` |
 | 예약관리 | 본인 담당 | `reservations` |
 | 계약관리 (+지역분포) | 본인 담당 | `contracts` |
@@ -247,6 +248,14 @@
 - 추이는 엑셀이 "지금 상태"만 담으므로 업로드 후 마스터가 "요약 저장"을 눌러 `db_snapshots`에 주간 요약(고객정보 없음)을 쌓는다.
 - 진단 태그(터치 부족 / 도입·상담 점검 / 클로징 점검)는 어느 콜을 먼저 들을지 정하는 단서일 뿐이다.
 - 테이블이 없으면 화면 위에 SQL 안내가 뜬다(`MON_SQL`). RLS 미적용이므로 `daily_prospects`의 이름·생년월일은 추후 보안 강화 대상.
+
+### 일일영업일지 (`panel-dailylog`, 코드 `<script id="daily_log">`, 접두어 `dl`, 사이드 🏠 오늘의 할 일 바로 아래)
+- 팀장이 본인 활동을 직접 입력하고(마스터는 팀장을 골라 전체 조회·수정) 세 화면으로 나뉜다: **📝 오늘 영업일지**(날짜 ◀▶, 휴무, 총 통화시간 시·분·초, 통화 시도 횟수, 메모) / **👥 내 가망고객**(등록·단계·다음 상담일·시간·메모, 필터: 진행 중/상담일 미정/상담일 확정/오래 안 움직임/종료) / **📊 팀장별 입력 현황**(마스터 전용, 일간·주간·월간, 콜 모니터링 "자료 넣기"의 📊 버튼으로도 들어옴). 새 SQL이 필요하며 처음 열면 화면에 안내가 뜬다(`DL_SQL`, 칸 추가·`activity_log` 생성만, 기존 데이터 삭제 없음). Claude API 호출 없음.
+- **영업일지**: 기존 `daily_activity`(`unique(activity_date, manager_name)`)에 `is_off`·`entered_by`·`entered_at` 칸만 추가. 같은 날 다시 저장하면 한 줄만 갱신. **빈칸=미입력(null), 0=실제 0** — 비운 칸은 저장 때 건드리지 않는다. 휴무로 저장하면 통화시간·시도는 null로 비워 기존 평균 계산(`monSecOf`·`monAttOf`가 null을 건너뜀)에서 자동 제외된다(기존 평균 코드는 고치지 않음). 마스터의 기존 일일 입력(`monSaveDaily`)·일자별 배분 확인은 그대로 동작하고 같은 줄을 쓴다.
+- **가망고객**: 기존 `daily_prospects`(`activity_date`=최초 발굴일, 콜 모니터링의 가망 집계는 그대로)에 `customer_code`·`stage`(보장분석 예정/제안 준비/제안 완료/계약 검토 중/계약완료/보류/상담종료)·`next_consult_date`·`next_consult_time`·`reservation_id`·`last_progress_at`·`updated_at`·`entered_by` 추가. 기존 행은 stage가 비어 "단계 미지정". 고객코드가 같거나 같은 담당·같은 이름(생년월일이 같거나 한쪽 비었을 때)이면 **"같은 분입니다 / 아닙니다"를 물어보고** 자동으로 합치지 않는다(같은 분이면 새로 세지 않고 기존 건 갱신). 오래 안 움직임 기준은 임시값 7일(그 PC 브라우저 `afg_dl_stale`, 화면에서 바꿈, 마스터 전체 설정은 추후 과제).
+- **예약 자동 연동**: `reservations`에 `prospect_id`·`time_tbd`·`cancelled` 추가 + 부분 유니크 인덱스(진행 중 예약은 가망고객 1명당 1개). 상담일을 넣으면 예약 자동 등록, 바꾸면 **같은 예약을 갱신**(새로 안 만듦), 비우면 예약을 `cancelled`로 두고 가망고객은 유지, 상담 완료(버튼 `dlConsultDone`)는 예약을 `done` 처리하고 다음 상담일을 비움 → 다음 상담이 잡히면 **새 예약**(이전 완료·취소 기록은 남음). 계약완료로 바꾸면 예약 완료, 보류·상담종료로 바꾸면 예약 취소(확인창). 같은 날 같은 고객 이름으로 **직접 등록한 예약이 있으면 연결할지 묻는다**. 반대 방향: 예약관리에서 수정(`saveEditReservation`)·완료(`toggleResDone`)·삭제(`deleteReservation`)하면 `dlOnResEdit/Done/Delete`가 가망고객 일정에 반영한다(연결된 예약만).
+- **시간 미정**: 날짜만 넣으면 `time_tbd=true`. 기존 화면이 `scheduled_at`(필수)을 쓰므로 DB에는 그날 00:00이 들어가지만 **표시에는 쓰지 않는다** — 예약관리·오늘의 할 일에 "시간 미정"으로 보이고 그날 맨 끝으로 정렬되며 10분 전 알림 대상에서 빠진다(`resEff`, `checkAlarms`, `hmCollect`의 `time_tbd` 처리). 예약관리 수정칸에서 시간이 00:00 그대로면 미정 유지. `cancelled` 예약은 목록·오늘의 할 일에서 숨긴다(`loadReservations`). 기존 `done` 컬럼은 그대로.
+- **입력 현황·이력**: 일간은 팀장별 입력 완료/미입력/휴무, 주간·월간은 입력일수·휴무일수와 합계. 통화시간÷시도는 **"시도 1회당 통화시간"**(연결된 통화의 평균이 아님). 상담일 확정·미정은 지금 진행 중인 가망고객 기준. 모든 입력·수정은 `activity_log`(누가·언제·무엇을)에 남고 마스터 화면 아래에 보인다. 퇴사자는 명단에서 빠진다(`RESIGNED_MGRS`). 콜 내역 캡처 대조 표시는 추후 과제. 인증·RLS는 바꾸지 않았다(다른 탭과 같은 화면 단 제한).
 
 ### DB 배정 이력 (마스터 전용, 콜 모니터링 > 📊 DB 활용 관리 > 🗂️ DB 배정 이력, `<script id="db_assign">`, 접두어 `dba`, 화면 칸 `mon_viewAssign`)
 - 회사 전산 DB 엑셀을 올릴 때마다 "누가 언제부터 어떤 DB를 갖고 있었는지"를 쌓는다. **기존 `db_customers`·`mon_customers`와 완전히 별개**이고 그 업로드(교체 포함)는 이 이력을 지우지 않는다. 새 테이블: `db_assignments`(배정 1건=1행, `unique(customer_code, assign_seq)`), `db_upload_batches`(업로드 기록, `file_hash unique`로 같은 파일 재반영 차단). 저장은 DB 함수 `db_assign_apply(p_batch, p_new, p_upd)` 한 번(트랜잭션, 중간 실패 시 전부 취소). 테이블·함수 SQL은 화면에 안내가 뜬다(`DBA_SQL`, 처음 한 번만 실행). 되돌리기: `drop function if exists db_assign_apply(jsonb,jsonb,jsonb); drop table if exists db_assignments; drop table if exists db_upload_batches;` (기존 데이터에 영향 없음).

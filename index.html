@@ -865,6 +865,7 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
   <div class="sg" data-group="home">
     <div class="sg-items">
       <button class="tabbtn active" data-tab="home" onclick="switchTab('home')">🏠 오늘의 할 일<span id="hm_badge"></span></button>
+      <button class="tabbtn" data-tab="dailylog" onclick="switchTab('dailylog')">📝 일일영업일지</button>
       <button class="tabbtn" data-tab="board" onclick="switchTab('board')">📋 보험사별 변동사항</button>
       <button class="tabbtn" data-tab="notice" onclick="switchTab('notice')">📢 보험사 공지</button>
     </div>
@@ -942,6 +943,11 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
 <!-- ===== 오늘의 할 일 (홈) ===== -->
 <div class="panel active" id="panel-home">
   <div id="hm_root"><div class="card"><div class="sub" style="margin:0;">오늘의 할 일을 불러오는 중...</div></div></div>
+</div>
+
+<!-- ===== 일일영업일지 ===== -->
+<div class="panel" id="panel-dailylog">
+  <div id="dl_root"><div class="card"><div class="sub" style="margin:0;">불러오는 중...</div></div></div>
 </div>
 
 <!-- ===== 예약관리 ===== -->
@@ -1334,7 +1340,8 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
   <!-- 탭 2: 콜 병목·활동량 -->
   <div id="mon_openCall" class="card" style="padding:10px 18px;display:none;"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><b style="font-size:13px;margin-right:6px;">자료 넣기</b>
     <button class="secondary small" data-k="daily" onclick="monToggleOpen('daily')">✏️ 일일 입력 열기</button>
-    <button class="secondary small" data-k="pick" onclick="monToggleOpen('pick')">🎧 점검 콜 코딩 열기</button></div></div>
+    <button class="secondary small" data-k="pick" onclick="monToggleOpen('pick')">🎧 점검 콜 코딩 열기</button>
+    <button class="secondary small" onclick="dlView='status';switchTab('dailylog')">📊 팀장별 영업일지 입력 현황</button></div></div>
   <div id="mon_viewDaily" style="display:none;"></div>
   <div id="mon_evalHost" style="display:none;"></div>
   <div id="mon_viewPick" style="display:none;"></div>
@@ -2777,6 +2784,7 @@ function switchTab(name) {
   if (name === 'history') hyOpen();
   if (name === 'claimform') cfOpen();
   if (name === 'home') hmRender();
+  if (name === 'dailylog') dlOpen();
   if (name === 'notice') ntcOpenTab();
 }
 
@@ -6575,6 +6583,7 @@ async function loadReservations() {
   const { data, error } = await sb.from('reservations').select('*').order('scheduled_at', { ascending: true });
   if (error) throw error;
   let rows = data || [];
+  rows = rows.filter(r => !r.cancelled); /* 일지에서 취소한 예약은 목록에서 숨김(기록은 남음) */
   if (currentUser.role !== 'master') rows = rows.filter(r => r.manager_name === currentUser.manager_name);
   allReservations = rows;
   updateManagerFilterOptions('r_filterManager', allReservations.map(r=>r.manager_name));
@@ -6595,6 +6604,8 @@ function updateTodayReservationCount() {
   const n = allReservations.filter(r => !r.done && ymd(new Date(r.scheduled_at)) === ymd(t)).length;
   el.textContent = ' (' + n + '건)';
 }
+/* 시간 미정 예약은 그날 맨 끝으로 정렬(저장된 00:00은 표시용이 아님) */
+function resEff(r){ const d = new Date(r.scheduled_at); return r.time_tbd ? new Date(d.getTime() + 86340000) : d; }
 function renderReservations() {
   updateTodayReservationCount();
   const tbody = document.getElementById('r_body');
@@ -6609,8 +6620,8 @@ function renderReservations() {
 
   // 정렬: 앞으로 해야 할 예약(가까운 순) → 지난 예약(최근 순)
   if (!groupByDate) {
-    const upcoming = rows.filter(r => new Date(r.scheduled_at) >= now).sort((a,b) => new Date(a.scheduled_at) - new Date(b.scheduled_at));
-    const past = rows.filter(r => new Date(r.scheduled_at) < now).sort((a,b) => new Date(b.scheduled_at) - new Date(a.scheduled_at));
+    const upcoming = rows.filter(r => resEff(r) >= now).sort((a,b) => resEff(a) - resEff(b));
+    const past = rows.filter(r => resEff(r) < now).sort((a,b) => resEff(b) - resEff(a));
     tbody.innerHTML = [...upcoming, ...past].map(r => renderReservationRow(r, now)).join('');
     return;
   }
@@ -6623,7 +6634,7 @@ function renderReservations() {
     const aUp = da >= todayStart.getTime(), bUp = db >= todayStart.getTime();
     if (aUp !== bUp) return aUp ? -1 : 1;
     if (da !== db) return aUp ? da - db : db - da;
-    return new Date(a.scheduled_at) - new Date(b.scheduled_at);
+    return resEff(a) - resEff(b);
   });
   let html = '';
   let curDate = null, count = 0;
@@ -6651,13 +6662,14 @@ function renderReservations() {
 function renderReservationRow(r, now) {
   if (editingReservationId === r.id) return renderReservationEditRow(r);
   const dt = new Date(r.scheduled_at);
-  const minsLeft = (dt - now) / 60000;
+  const minsLeft = r.time_tbd ? Infinity : (dt - now) / 60000;
   let badge = '';
   if (r.done) badge = '<span class="badge badge-done">완료</span>';
   else if (minsLeft <= 5 && minsLeft > -60) badge = '<span class="badge badge-soon">곧 예정</span>';
+  if (r.prospect_id) badge += ' <span class="badge" style="background:#EFEDE6;">가망 연동</span>';
   return `<tr class="${r.done?'done':''}">
     <td>${escapeHtml(r.manager_name)}</td><td>${escapeHtml(r.memo||'')}</td>
-    <td>${dt.toLocaleString('ko-KR')}</td><td>${badge}</td>
+    <td>${r.time_tbd ? dt.toLocaleDateString('ko-KR') + ' <span class="badge" style="background:#EFEDE6;">시간 미정</span>' : dt.toLocaleString('ko-KR')}</td><td>${badge}</td>
     <td class="actions">
       ${r.done ? `<button class="small secondary" onclick="toggleResDone(${r.id},false)">완료취소</button>`
                : `<button class="small secondary" onclick="toggleResDone(${r.id},true)">완료</button>`}
@@ -6705,12 +6717,17 @@ async function saveEditReservation(id){
   const memo=document.getElementById('re_memo_'+id).value.trim();
   const dt = combineDateTime('re_date_'+id, 're_hour_'+id, 're_minute_'+id);
   if(!manager||!dt){alert('담당자와 시각은 필수입니다.');return;}
-  const {error}=await sb.from('reservations').update({manager_name:manager,memo:memo,scheduled_at:dt.toISOString()}).eq('id',id);
+  const cur=allReservations.find(r=>r.id===id);
+  const upd={manager_name:manager,memo:memo,scheduled_at:dt.toISOString()};
+  let keepTbd=false;
+  if(cur && 'time_tbd' in cur){ keepTbd=!!(cur.time_tbd && document.getElementById('re_hour_'+id).value==='00' && document.getElementById('re_minute_'+id).value==='00'); upd.time_tbd=keepTbd; } /* 시간 미정 예약은 00:00 그대로면 미정 유지 */
+  const {error}=await sb.from('reservations').update(upd).eq('id',id);
   if(error){alert('수정 실패: '+error.message);return;}
+  if(cur && cur.prospect_id && typeof dlOnResEdit==='function') await dlOnResEdit(id,dt.toISOString(),keepTbd);
   editingReservationId=null; alertedIds.delete(id); await loadReservations();
 }
-async function toggleResDone(id,val){ const {error}=await sb.from('reservations').update({done:val}).eq('id',id); if(error){alert('처리 실패: '+error.message);return;} await loadReservations(); }
-async function deleteReservation(id){ if(!confirm('이 예약을 삭제할까요?'))return; const {error}=await sb.from('reservations').delete().eq('id',id); if(error){alert('삭제 실패: '+error.message);return;} alertedIds.delete(id); await loadReservations(); }
+async function toggleResDone(id,val){ const cur=allReservations.find(r=>r.id===id); const {error}=await sb.from('reservations').update({done:val}).eq('id',id); if(error){alert('처리 실패: '+error.message);return;} if(cur && cur.prospect_id && typeof dlOnResDone==='function') await dlOnResDone(id,val); await loadReservations(); }
+async function deleteReservation(id){ if(!confirm('이 예약을 삭제할까요?'))return; const cur=allReservations.find(r=>r.id===id); const {error}=await sb.from('reservations').delete().eq('id',id); if(error){alert('삭제 실패: '+error.message);return;} if(cur && cur.prospect_id && typeof dlOnResDelete==='function') await dlOnResDelete(id); alertedIds.delete(id); await loadReservations(); }
 function stepTimeField(id, delta, min, max){
   const el = document.getElementById(id);
   let v = parseInt(el.value, 10);
@@ -6740,7 +6757,7 @@ async function addReservation(){
 }
 function checkAlarms(){
   const now=new Date();
-  const soon=allReservations.filter(r=>{ if(r.done)return false; const mins=(new Date(r.scheduled_at)-now)/60000; return mins>0&&mins<=5&&!alertedIds.has(r.id); });
+  const soon=allReservations.filter(r=>{ if(r.done||r.time_tbd)return false; const mins=(new Date(r.scheduled_at)-now)/60000; return mins>0&&mins<=5&&!alertedIds.has(r.id); });
   if(soon.length===0){
     bannerEl.style.display='none';
   } else {
@@ -8683,14 +8700,14 @@ function hmBuild(){
     if (isNaN(ms)) return;
     const base = {
       key: 'r' + r.id, kind: 'appt', rid: r.id, manager: r.manager_name || '', customer: '',
-      title: r.memo || '예약', detail: '예약 시각 ' + hmMD(t) + ' ' + hmHM(t),
-      script: r.memo || '', scriptLabel: '예약 메모', phone: '', note: '', sort: ms
+      title: r.memo || '예약', detail: '예약 시각 ' + hmMD(t) + (r.time_tbd ? ' 시간 미정' : ' ' + hmHM(t)),
+      script: r.memo || '', scriptLabel: '예약 메모', phone: '', note: '', sort: ms + (r.time_tbd ? 86340000 : 0)
     };
     if (ms >= tMs && ms < tomMs) {
-      out.today.push(Object.assign(base, { when: hmHM(t), done: !!r.done }));
+      out.today.push(Object.assign(base, { when: r.time_tbd ? '시간 미정' : hmHM(t), done: !!r.done }));
     } else if (ms < tMs && !r.done) {
       const late = Math.round((tMs - hmDayStart(t).getTime()) / 86400000);
-      out.overdue.push(Object.assign(base, { when: hmMD(t) + ' ' + hmHM(t), done: false, daysLate: late }));
+      out.overdue.push(Object.assign(base, { when: hmMD(t) + (r.time_tbd ? ' 시간 미정' : ' ' + hmHM(t)), done: false, daysLate: late }));
     }
   });
 
@@ -15873,6 +15890,446 @@ function dbaRender(){
       <input type="text" id="dba_lookup" value="${escAttr(dbaLookup)}" placeholder="예: DB-00349933" oninput="dbaSetLookup(this.value)" style="max-width:260px;">
       <div id="dba_lookupOut">${dbaLookupHtml()}</div></div>` : ''}`;
   if (keepPreview) { dbaRenderPreview(); const st = document.getElementById('dba_status'); if (st && dbaPending) st.textContent = '아래 미리보기를 확인한 뒤 “이력에 반영”을 눌러주세요. (아직 저장 전입니다)'; }
+}
+</script>
+<script id="daily_log">
+/* ============================================================
+   일일영업일지 (사이드 🏠 오늘의 할 일 바로 아래, panel-dailylog, 접두어 dl)
+   - 팀장이 본인 활동(통화시간·시도·휴무·메모)과 가망고객을 직접 입력. 마스터는 전체 조회·수정.
+   - 기존 daily_activity / daily_prospects / reservations 를 그대로 쓰고 칸만 추가한다.
+   - 상담예정일을 넣으면 예약관리에 자동 등록(양방향 연동). 시간 미정은 임의 시간을 만들지 않는다.
+   ============================================================ */
+const DL_SQL = `-- 일일영업일지 (처음 한 번만 실행 · 기존 데이터는 지우지 않고 칸만 추가)
+alter table daily_activity add column if not exists call_seconds integer;
+alter table daily_activity add column if not exists call_attempts integer;
+alter table daily_activity add column if not exists is_off boolean not null default false;
+alter table daily_activity add column if not exists entered_by text;
+alter table daily_activity add column if not exists entered_at timestamptz;
+
+alter table daily_prospects add column if not exists customer_code text;
+alter table daily_prospects add column if not exists stage text;
+alter table daily_prospects add column if not exists next_consult_date date;
+alter table daily_prospects add column if not exists next_consult_time text;
+alter table daily_prospects add column if not exists reservation_id bigint;
+alter table daily_prospects add column if not exists last_progress_at timestamptz;
+alter table daily_prospects add column if not exists updated_at timestamptz;
+alter table daily_prospects add column if not exists entered_by text;
+
+alter table reservations add column if not exists prospect_id bigint;
+alter table reservations add column if not exists time_tbd boolean not null default false;
+alter table reservations add column if not exists cancelled boolean not null default false;
+create unique index if not exists reservations_prospect_active_uq on reservations (prospect_id)
+  where prospect_id is not null and done is not true and cancelled is not true;
+
+create table if not exists activity_log (
+  id bigint generated always as identity primary key,
+  changed_at timestamptz not null default now(),
+  changed_by text,
+  target_manager text,
+  target_date date,
+  action text,
+  detail text
+);
+grant select, insert, update on activity_log to anon, authenticated;
+grant select, insert, update on daily_activity, daily_prospects, reservations to anon, authenticated;`;
+
+const DL_STAGES = ['보장분석 예정', '제안 준비', '제안 완료', '계약 검토 중', '계약완료', '보류', '상담종료'];
+const DL_DONE_STAGES = ['계약완료', '보류', '상담종료'];
+let dlView = 'today';          // today | prospects | status
+let dlDate = '', dlMgr = '';
+let dlAct = [], dlPros = [], dlLog = [];
+let dlReady = false, dlSetupErr = '', dlBusy = false, dlMsg = '';
+let dlFilter = 'open', dlFilterMgr = '__all__';
+let dlStatusMode = 'day';
+let dlHasMgrCache = [];
+
+function dlIsMaster(){ return !!(currentUser && currentUser.role === 'master'); }
+function dlToday(){ return monToday(); }
+function dlStaleDays(){ let n = 7; try { n = parseInt(localStorage.getItem('afg_dl_stale') || '7', 10); } catch (e) {} return n > 0 ? n : 7; }
+function dlNames(){
+  const s = new Set(DB_DAILY_MGRS);
+  dlAct.forEach(d => { if (d.manager_name) s.add(d.manager_name); });
+  dlPros.forEach(d => { if (d.manager_name) s.add(d.manager_name); });
+  if (currentUser) s.delete(dlIsMaster() ? currentUser.manager_name : '');
+  RESIGNED_MGRS.forEach(n => s.delete(n));
+  if (!dlIsMaster() && currentUser) { s.clear(); s.add(currentUser.manager_name); }
+  return Array.from(s).sort();
+}
+async function dlFetch(table, build){
+  let all = [], from = 0;
+  while (true) {
+    let q = sb.from(table).select('*');
+    if (build) q = build(q);
+    const { data, error } = await q.order('id', { ascending: true }).range(from, from + 999);
+    if (error) throw error;
+    all = all.concat(data || []);
+    if (!data || data.length < 1000) break;
+    from += 1000; if (from > 100000) break;
+  }
+  return all;
+}
+async function dlProbe(){
+  const probes = [['daily_activity', 'is_off,entered_by,entered_at'], ['daily_prospects', 'stage,next_consult_date,reservation_id,last_progress_at'], ['reservations', 'prospect_id,time_tbd,cancelled'], ['activity_log', 'id']];
+  for (const p of probes) {
+    const { error } = await sb.from(p[0]).select(p[1]).limit(1);
+    if (error) return p[0] + ': ' + error.message;
+  }
+  return '';
+}
+async function dlOpen(){
+  if (!currentUser || !sb) return;
+  if (!dlDate) dlDate = dlToday();
+  if (!dlIsMaster()) dlMgr = currentUser.manager_name;
+  else if (!dlMgr) dlMgr = DB_DAILY_MGRS[0] || '';
+  if (!dlIsMaster() && dlView === 'status') dlView = 'today';
+  await dlReload();
+}
+async function dlReload(){
+  dlBusy = true; dlRender();
+  try{
+    dlSetupErr = await dlProbe();
+    if (!dlSetupErr) {
+      const mine = !dlIsMaster();
+      const cut = monAddDays(dlToday(), -75);
+      dlAct = await dlFetch('daily_activity', q => { q = q.gte('activity_date', cut); return mine ? q.eq('manager_name', currentUser.manager_name) : q; });
+      dlPros = await dlFetch('daily_prospects', q => mine ? q.eq('manager_name', currentUser.manager_name) : q);
+      dlLog = dlIsMaster() ? ((await sb.from('activity_log').select('*').order('id', { ascending: false }).limit(40)).data || []) : [];
+    }
+    dlReady = !dlSetupErr;
+  }catch(e){ dlSetupErr = (e && e.message) || String(e); dlReady = false; }
+  dlBusy = false; dlRender();
+}
+async function dlWriteLog(action, detail, mgr, date){
+  try{ await sb.from('activity_log').insert([{ changed_by: currentUser.manager_name, target_manager: mgr || null, target_date: date || null, action: action, detail: detail || null }]); }catch(e){}
+}
+
+/* ---------- 화면 틀 ---------- */
+function dlSetView(v){ dlView = v; dlMsg = ''; dlRender(); }
+function dlRender(){
+  const root = document.getElementById('dl_root');
+  if (!root) return;
+  if (dlBusy && !dlReady) { root.innerHTML = '<div class="card"><div class="sub" style="margin:0;">불러오는 중...</div></div>'; return; }
+  if (dlSetupErr) {
+    root.innerHTML = `<div class="card"><div style="font-weight:700;margin-bottom:6px;">📝 일일영업일지</div>
+      <div style="padding:10px 12px;background:var(--amber-bg);border-radius:8px;font-size:13px;"><b>처음 한 번 Supabase SQL Editor에서 아래 SQL을 실행해야 합니다.</b> (기존 데이터는 지우지 않고 칸 몇 개와 입력 이력 테이블만 추가합니다)
+      <div style="color:var(--red);font-size:12px;margin-top:4px;">확인 결과: ${escapeHtml(dlSetupErr)}</div>
+      <div style="margin:8px 0;"><button class="secondary small" onclick="monCopy(DL_SQL, this)">SQL 복사</button> <button class="secondary small" onclick="dlReload()">실행 후 다시 확인</button></div>
+      <pre style="max-height:200px;overflow:auto;font-size:11px;background:#fff;padding:8px;border-radius:6px;white-space:pre-wrap;">${escapeHtml(DL_SQL)}</pre></div></div>`;
+    return;
+  }
+  const tab = (v, label) => `<button class="${dlView === v ? 'act' : 'secondary'} small" onclick="dlSetView('${v}')">${label}</button>`;
+  const body = dlView === 'today' ? dlTodayHtml() : dlView === 'prospects' ? dlProspectsHtml() : dlStatusHtml();
+  root.innerHTML = `<div class="card" style="padding:10px 18px;"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+      ${tab('today', '📝 오늘 영업일지')}${tab('prospects', '👥 내 가망고객')}${dlIsMaster() ? tab('status', '📊 팀장별 입력 현황') : ''}
+      ${dlMsg ? `<span style="margin-left:10px;font-size:13px;color:var(--green);">${escapeHtml(dlMsg)}</span>` : ''}</div></div>${body}`;
+}
+
+/* ---------- 1) 오늘 영업일지 ---------- */
+function dlActOf(mgr, date){ return dlAct.find(d => d.manager_name === mgr && String(d.activity_date).slice(0, 10) === date) || null; }
+function dlSetDate(v){ if (v) { dlDate = v; dlMsg = ''; dlRender(); } }
+function dlShift(n){ dlDate = monAddDays(dlDate, n); dlMsg = ''; dlRender(); }
+function dlSetMgr(v){ dlMgr = v; dlMsg = ''; dlRender(); }
+function dlOffToggle(){ const on = document.getElementById('dl_off').checked; ['dl_h', 'dl_m', 'dl_s', 'dl_att'].forEach(id => { const e = document.getElementById(id); if (e) e.disabled = on; }); }
+function dlTodayHtml(){
+  const mgr = dlMgr, a = dlActOf(mgr, dlDate);
+  const sec = a ? monSecOf(a) : null, att = a ? monAttOf(a) : null, off = !!(a && a.is_off);
+  const p = monDurParts(sec);
+  const todayN = dlPros.filter(x => x.manager_name === mgr && String(x.activity_date).slice(0, 10) === dlDate).length;
+  const states = a ? (off ? '<span class="badge" style="background:#EFEDE6;">휴무로 저장됨</span>' : (sec !== null || att !== null) ? '<span class="badge badge-done">입력됨</span>' : '<span class="badge" style="background:var(--amber-bg);color:var(--amber);">메모만 있음</span>') : '<span class="badge" style="background:var(--amber-bg);color:var(--amber);">아직 입력 전</span>';
+  const mgrSel = dlIsMaster() ? `<select onchange="dlSetMgr(this.value)" style="width:auto;">${dlNames().map(n => `<option ${n === mgr ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>` : `<b>${escapeHtml(mgr)}</b>`;
+  const per = (sec !== null && att) ? `시도 1회당 통화시간 ${monFmtDur(sec / att)}` : '';
+  return `<div class="card">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
+        <button class="secondary small" onclick="dlShift(-1)">◀</button>
+        <input type="date" value="${escAttr(dlDate)}" onchange="dlSetDate(this.value)" style="width:auto;">
+        <button class="secondary small" onclick="dlShift(1)">▶</button>
+        <button class="secondary small" onclick="dlSetDate(dlToday())">오늘</button>
+        <span style="margin-left:8px;">담당 ${mgrSel}</span> ${states}
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px;"><input type="checkbox" id="dl_off" style="width:auto;" ${off ? 'checked' : ''} onchange="dlOffToggle()"> 이 날은 <b>휴무</b>입니다 <span class="sub" style="margin:0;">(휴무일은 평균 계산에서 빠집니다)</span></label>
+      <div style="display:flex;flex-wrap:wrap;gap:16px;">
+        <div><label>총 통화시간</label><div style="display:flex;gap:4px;align-items:center;"><input type="number" id="dl_h" min="0" value="${p.h}" placeholder="시" style="width:72px;" ${off ? 'disabled' : ''}>시 <input type="number" id="dl_m" min="0" max="59" value="${p.m}" placeholder="분" style="width:72px;" ${off ? 'disabled' : ''}>분 <input type="number" id="dl_s" min="0" max="59" value="${p.s}" placeholder="초" style="width:72px;" ${off ? 'disabled' : ''}>초</div></div>
+        <div><label>통화 시도 횟수 (통)</label><input type="number" id="dl_att" min="0" value="${att === null ? '' : att}" placeholder="예: 85" style="width:120px;" ${off ? 'disabled' : ''}></div>
+      </div>
+      <div class="sub" style="margin:6px 0 10px;">비워 두면 "아직 입력 안 함"이고, <b>0</b>을 적으면 "실제로 0"으로 저장됩니다. ${per ? '· ' + per : ''}</div>
+      <label>영업 메모 (선택)</label>
+      <textarea id="dl_memo" rows="2" style="width:100%;" placeholder="오늘 특이사항, 느낀 점 등">${escapeHtml(a && a.memo ? a.memo : '')}</textarea>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:10px;"><button class="act" onclick="dlSaveDay()">저장</button>
+        <span class="sub" style="margin:0;">오늘 발굴한 가망고객 ${todayN}명 <a href="#" onclick="dlSetView('prospects');return false;">가망고객 등록하러 가기 →</a></span></div>
+      ${a && a.entered_by ? `<div class="sub" style="margin:8px 0 0;">마지막 입력: ${escapeHtml(a.entered_by)} · ${a.entered_at ? escapeHtml(dbFmt(dbTs(a.entered_at))) : ''}</div>` : ''}
+    </div>`;
+}
+async function dlSaveDay(){
+  const mgr = dlMgr, date = dlDate;
+  if (!mgr || !date) return;
+  const off = document.getElementById('dl_off').checked;
+  const num = id => { const v = document.getElementById(id).value.trim(); return v === '' ? null : Number(v); };
+  const h = num('dl_h'), m = num('dl_m'), s = num('dl_s'), at = num('dl_att');
+  const memo = document.getElementById('dl_memo').value.trim();
+  const row = { activity_date: date, manager_name: mgr, is_off: off, entered_by: currentUser.manager_name, entered_at: new Date().toISOString(), memo: memo || null };
+  if (off) { row.call_seconds = null; row.call_attempts = null; }
+  else {
+    if ([h, m, s, at].some(v => v !== null && (isNaN(v) || v < 0))) { alert('시간과 횟수는 0 이상의 숫자로 적어주세요.'); return; }
+    if ((m !== null && m > 59) || (s !== null && s > 59)) { alert('분과 초는 59 이하로 적어주세요.'); return; }
+    if (h !== null || m !== null || s !== null) row.call_seconds = (h || 0) * 3600 + (m || 0) * 60 + (s || 0);
+    if (at !== null) row.call_attempts = Math.round(at);
+  }
+  const old = dlActOf(mgr, date);
+  const { error } = await sb.from('daily_activity').upsert([row], { onConflict: 'activity_date,manager_name' });
+  if (error) { alert('저장 실패: ' + error.message); return; }
+  const fmt = r => r ? (r.is_off ? '휴무' : `통화 ${r.call_seconds === null || r.call_seconds === undefined ? '-' : monFmtDur(r.call_seconds)} · 시도 ${r.call_attempts === null || r.call_attempts === undefined ? '-' : r.call_attempts}`) : '없음';
+  await dlWriteLog(old ? '영업일지 수정' : '영업일지 입력', `${fmt(old)} → ${fmt(Object.assign({}, old || {}, row))}`, mgr, date);
+  dlMsg = '✓ 저장했어요';
+  try{ if (typeof monLoaded !== 'undefined' && monLoaded && typeof monFetchAll === 'function') monDaily = await monFetchAll('daily_activity'); }catch(e){}
+  await dlReload();
+}
+
+/* ---------- 2) 가망고객 ---------- */
+function dlPhmmm(t){ return /^\d{1,2}:\d{2}$/.test(t || '') ? t.padStart(5, '0') : ''; }
+function dlResMemo(p){ return `[가망] ${p.customer_name}` + (p.stage ? ' · ' + p.stage : '') + (p.memo ? ' · ' + p.memo : ''); }
+function dlSchedIso(d, t){ return new Date(`${d}T${t || '00:00'}:00`).toISOString(); }
+function dlLastMove(p){ return dbTs(p.last_progress_at) || dbTs(p.updated_at) || dbTs(p.created_at); }
+function dlStaleOf(p){ if (DL_DONE_STAGES.indexOf(p.stage) >= 0) return false; const t = dlLastMove(p); return !!t && (Date.now() - t.getTime()) / 86400000 >= dlStaleDays(); }
+function dlSetFilter(v){ dlFilter = v; dlRender(); }
+function dlSetFilterMgr(v){ dlFilterMgr = v; dlRender(); }
+function dlSetStale(v){ const n = parseInt(v, 10); if (n > 0) { try { localStorage.setItem('afg_dl_stale', String(n)); } catch (e) {} dlRender(); } }
+function dlProspectsHtml(){
+  const master = dlIsMaster();
+  let rows = dlPros.filter(p => !master || dlFilterMgr === '__all__' || p.manager_name === dlFilterMgr);
+  const open = p => DL_DONE_STAGES.indexOf(p.stage) < 0;
+  const cnt = { all: rows.length, open: rows.filter(open).length, tbd: rows.filter(p => open(p) && !p.next_consult_date).length, fix: rows.filter(p => open(p) && p.next_consult_date).length, stale: rows.filter(dlStaleOf).length, end: rows.filter(p => !open(p)).length };
+  if (dlFilter === 'open') rows = rows.filter(open); else if (dlFilter === 'tbd') rows = rows.filter(p => open(p) && !p.next_consult_date);
+  else if (dlFilter === 'fix') rows = rows.filter(p => open(p) && p.next_consult_date); else if (dlFilter === 'stale') rows = rows.filter(dlStaleOf); else if (dlFilter === 'end') rows = rows.filter(p => !open(p));
+  rows = rows.slice().sort((a, b) => (a.next_consult_date || '9999') < (b.next_consult_date || '9999') ? -1 : (a.next_consult_date || '9999') > (b.next_consult_date || '9999') ? 1 : String(b.created_at).localeCompare(String(a.created_at)));
+  const chip = (k, label) => `<button class="${dlFilter === k ? 'act' : 'secondary'} small" onclick="dlSetFilter('${k}')">${label} ${cnt[k]}</button>`;
+  const addMgr = master ? `<div><label>담당</label><select id="dlp_mgr">${dlNames().map(n => `<option ${n === dlMgr ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select></div>` : '';
+  const add = `<div class="card"><div style="font-weight:700;margin-bottom:8px;">➕ 가망고객 등록 <span class="sub" style="margin:0;font-weight:400;">(오늘 0명이어도 괜찮아요. 상담일은 몰라도 등록할 수 있습니다)</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">${addMgr}
+        <div><label>고객명*</label><input type="text" id="dlp_name" style="width:130px;"></div>
+        <div><label>생년월일</label><input type="text" id="dlp_birth" placeholder="6~8자리" style="width:110px;"></div>
+        <div><label>고객코드 (선택)</label><input type="text" id="dlp_code" placeholder="DB-00000000" style="width:130px;"></div>
+        <div><label>최초 발굴일</label><input type="date" id="dlp_found" value="${escAttr(dlDate)}" style="width:auto;"></div>
+        <div><label>진행 단계</label><select id="dlp_stage">${DL_STAGES.map(s => `<option>${s}</option>`).join('')}</select></div>
+        <div><label>다음 상담일 (선택)</label><input type="date" id="dlp_date" style="width:auto;"></div>
+        <div><label>상담 시간 (선택)</label><input type="time" id="dlp_time" style="width:auto;"></div>
+      </div>
+      <label style="margin-top:8px;">상담 메모 (선택)</label><input type="text" id="dlp_memo" style="width:100%;">
+      <div class="sub" style="margin:6px 0 8px;">상담일을 적으면 <b>예약관리에 자동 등록</b>됩니다. 날짜만 적고 시간을 비우면 "시간 미정"으로 등록돼요(임의 시간은 넣지 않습니다).</div>
+      <button class="act" onclick="dlAddProspect()">등록</button></div>`;
+  const stale = `<span class="sub" style="margin:0 0 0 8px;">오래 안 움직임 기준 <input type="number" min="1" value="${dlStaleDays()}" onchange="dlSetStale(this.value)" style="width:56px;"> 일 ${master ? '' : '(관리자가 정하면 따로 안내)'}</span>`;
+  const mgrFilter = master ? `<select onchange="dlSetFilterMgr(this.value)" style="width:auto;margin-left:6px;"><option value="__all__">전체 팀장</option>${dlNames().map(n => `<option ${n === dlFilterMgr ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>` : '';
+  const list = rows.length ? rows.slice(0, 200).map(dlProsRow).join('') : '<div class="sub" style="margin:8px 0;">해당 가망고객이 없습니다.</div>';
+  return `${add}<div class="card"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;">
+      ${chip('open', '진행 중')}${chip('tbd', '상담일 미정')}${chip('fix', '상담일 확정')}${chip('stale', '오래 안 움직임')}${chip('end', '종료·보류·계약')}${chip('all', '전체')}${mgrFilter}${stale}</div>
+      <div class="sub" style="margin:0 0 8px;">고객의 연락 중단 의사와 고객이 요청한 상담 일정이 항상 먼저입니다. ${rows.length > 200 ? '(200명까지 표시)' : ''}</div>${list}</div>`;
+}
+function dlProsRow(p){
+  const id = Number(p.id);
+  const tbd = !p.next_consult_date;
+  const stale = dlStaleOf(p);
+  const t = dlLastMove(p);
+  const own = dlIsMaster() ? `<span class="badge" style="background:#EFEDE6;margin-right:6px;">${escapeHtml(p.manager_name)}</span>` : '';
+  return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;${DL_DONE_STAGES.indexOf(p.stage) >= 0 ? 'opacity:.75;' : ''}">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;">${own}<b>${escapeHtml(p.customer_name)}</b>
+      <span class="sub" style="margin:0;">${p.birth ? escapeHtml(p.birth) : '생년월일 없음'}${p.customer_code ? ' · ' + escapeHtml(p.customer_code) : ''} · 발굴 ${escapeHtml(String(p.activity_date).slice(0, 10))}</span>
+      ${stale ? `<span class="badge" style="background:var(--amber-bg);color:var(--amber);">${dlStaleDays()}일 이상 변화 없음</span>` : ''}
+      ${tbd && DL_DONE_STAGES.indexOf(p.stage) < 0 ? '<span class="badge" style="background:#EFEDE6;">상담일 미정</span>' : ''}
+      <span class="sub" style="margin:0 0 0 auto;">${t ? '최근 변화 ' + escapeHtml(dbFmt(t)) : ''}</span></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+      <select id="dlr_stage_${id}" style="width:auto;">${['', ...DL_STAGES].map(s => `<option value="${s}" ${((p.stage || '') === s) ? 'selected' : ''}>${s || '(단계 미지정)'}</option>`).join('')}</select>
+      <input type="date" id="dlr_date_${id}" value="${escAttr(p.next_consult_date || '')}" style="width:auto;">
+      <input type="time" id="dlr_time_${id}" value="${escAttr(p.next_consult_time || '')}" style="width:auto;">
+      <input type="text" id="dlr_memo_${id}" value="${escAttr(p.memo || '')}" placeholder="메모" style="flex:1;min-width:140px;">
+      <button class="act small" onclick="dlSaveRow(${id})">저장</button>
+      ${p.reservation_id ? `<button class="secondary small" onclick="dlConsultDone(${id})">상담 완료</button>` : ''}
+    </div></div>`;
+}
+/* 비슷한 가망고객 찾기: 고객코드가 같거나, 같은 담당·같은 이름(생년월일이 같거나 한쪽이 비었을 때). 자동으로 합치지 않는다 */
+function dlFindSimilar(mgr, name, birth, code, exceptId){
+  return dlPros.filter(p => Number(p.id) !== Number(exceptId) && p.manager_name === mgr && (
+    (code && p.customer_code && p.customer_code.toLowerCase() === code.toLowerCase()) ||
+    (p.customer_name === name && (!birth || !p.birth || p.birth === birth))));
+}
+async function dlAddProspect(){
+  const mgr = dlIsMaster() ? document.getElementById('dlp_mgr').value : currentUser.manager_name;
+  const name = document.getElementById('dlp_name').value.trim();
+  const birthRaw = document.getElementById('dlp_birth').value.trim();
+  const code = document.getElementById('dlp_code').value.trim();
+  const found = document.getElementById('dlp_found').value || dlToday();
+  const stage = document.getElementById('dlp_stage').value;
+  const date = document.getElementById('dlp_date').value;
+  const time = dlPhmmm(document.getElementById('dlp_time').value);
+  const memo = document.getElementById('dlp_memo').value.trim();
+  if (!name) { alert('고객명을 적어주세요.'); return; }
+  let birth = '';
+  if (birthRaw) { birth = monNormBirth(birthRaw); if (!birth) { alert('생년월일은 6자리 또는 8자리로 적어주세요.'); return; } }
+  if (!date && time) { alert('상담 시간을 넣으려면 상담일도 함께 적어주세요.'); return; }
+  const sim = dlFindSimilar(mgr, name, birth, code, 0);
+  if (sim.length) {
+    const s = sim[0];
+    const desc = `${s.customer_name} ${s.birth || ''} ${s.customer_code || ''} · 단계 ${s.stage || '미지정'} · 발굴 ${String(s.activity_date).slice(0, 10)}`;
+    if (confirm(`비슷한 가망고객이 이미 있습니다.\n\n${desc}\n\n[확인] 같은 분입니다 → 새로 세지 않고 이 분의 기록을 갱신\n[취소] 다른 분이거나 모르겠음 → 다음 단계로`)) {
+      await dlUpdateProspect(s, { stage: stage, date: date, time: time, memo: memo || s.memo || '', code: code || s.customer_code || '', birth: birth || s.birth || '' });
+      return;
+    }
+    if (!confirm('그럼 새 가망고객으로 따로 등록할까요?')) return;
+  }
+  const row = { activity_date: found, manager_name: mgr, customer_name: name, birth: birth || null, customer_code: code || null, memo: memo || null, stage: stage,
+    next_consult_date: date || null, next_consult_time: date && time ? time : null, last_progress_at: new Date().toISOString(), updated_at: new Date().toISOString(), entered_by: currentUser.manager_name };
+  const { data, error } = await sb.from('daily_prospects').insert([row]).select();
+  if (error) { alert('저장 실패: ' + error.message); return; }
+  const np = data && data[0];
+  let note = '';
+  if (np && date) note = await dlSyncReservation(np);
+  await dlWriteLog('가망고객 등록', `${name} · ${stage}${date ? ' · 상담일 ' + date + (time ? ' ' + time : ' (시간 미정)') : ' · 상담일 미정'}`, mgr, found);
+  dlMsg = '✓ 등록했어요' + (note ? ' · ' + note : '');
+  await dlReload();
+}
+async function dlSaveRow(id){
+  const p = dlPros.find(x => Number(x.id) === Number(id)); if (!p) return;
+  const date = document.getElementById('dlr_date_' + id).value;
+  const time = dlPhmmm(document.getElementById('dlr_time_' + id).value);
+  if (!date && time) { alert('상담 시간을 넣으려면 상담일도 함께 적어주세요.'); return; }
+  await dlUpdateProspect(p, { stage: document.getElementById('dlr_stage_' + id).value, date: date, time: time, memo: document.getElementById('dlr_memo_' + id).value.trim(), code: p.customer_code || '', birth: p.birth || '' });
+}
+async function dlUpdateProspect(p, v){
+  const stageChanged = (p.stage || '') !== (v.stage || '');
+  const dateChanged = (p.next_consult_date || '') !== (v.date || '') || (p.next_consult_time || '') !== (v.time || '');
+  const upd = { stage: v.stage || null, next_consult_date: v.date || null, next_consult_time: v.date && v.time ? v.time : null, memo: v.memo || null, customer_code: v.code || null, birth: v.birth || null, updated_at: new Date().toISOString() };
+  if (stageChanged || dateChanged) upd.last_progress_at = new Date().toISOString();
+  let endNote = '';
+  if (DL_DONE_STAGES.indexOf(v.stage) >= 0 && stageChanged && p.reservation_id) {
+    const finish = v.stage === '계약완료';
+    if (confirm(`단계를 "${v.stage}"(으)로 바꿉니다.\n연결된 예약도 ${finish ? '완료' : '취소'} 처리할까요?`)) {
+      await dlCloseReservation(p.reservation_id, finish ? 'done' : 'cancel');
+      upd.reservation_id = null; upd.next_consult_date = null; upd.next_consult_time = null; v.date = ''; v.time = '';
+      endNote = finish ? '예약 완료 처리' : '예약 취소 처리';
+    }
+  }
+  const { error } = await sb.from('daily_prospects').update(upd).eq('id', p.id);
+  if (error) { alert('저장 실패: ' + error.message); return; }
+  const np = Object.assign({}, p, upd);
+  let note = endNote;
+  if (!endNote && (dateChanged || (stageChanged && np.reservation_id) || !np.reservation_id && np.next_consult_date)) note = await dlSyncReservation(np);
+  await dlWriteLog('가망고객 수정', `${p.customer_name} · ${p.stage || '미지정'} → ${v.stage || '미지정'}${dateChanged ? ' · 상담일 ' + (p.next_consult_date || '미정') + ' → ' + (v.date || '미정') : ''}`, p.manager_name, dlToday());
+  dlMsg = '✓ 저장했어요' + (note ? ' · ' + note : '');
+  await dlReload();
+}
+async function dlCloseReservation(rid, how){
+  const u = how === 'done' ? { done: true } : { cancelled: true };
+  const { error } = await sb.from('reservations').update(u).eq('id', rid);
+  if (error) throw error;
+}
+async function dlConsultDone(id){
+  const p = dlPros.find(x => Number(x.id) === Number(id)); if (!p || !p.reservation_id) return;
+  if (!confirm(`${p.customer_name} 님 상담을 마쳤나요?\n연결된 예약을 완료 처리하고, 다음 상담일은 비워 둡니다(이력은 남아요).\n다음 상담이 잡히면 상담일을 다시 입력해 주세요.`)) return;
+  try{ await dlCloseReservation(p.reservation_id, 'done'); }catch(e){ alert('처리 실패: ' + e.message); return; }
+  const { error } = await sb.from('daily_prospects').update({ reservation_id: null, next_consult_date: null, next_consult_time: null, last_progress_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id);
+  if (error) { alert('저장 실패: ' + error.message); return; }
+  await dlWriteLog('상담 완료', p.customer_name, p.manager_name, dlToday());
+  dlMsg = '✓ 상담 완료로 처리했어요';
+  await dlReloadAll();
+}
+async function dlReloadAll(){ await dlReload(); try{ if (typeof loadReservations === 'function') await loadReservations(); }catch(e){} }
+
+/* 가망고객의 상담일 ↔ 예약관리 연결. 같은 가망고객에는 진행 중 예약이 하나만 생긴다(DB 제약) */
+async function dlSyncReservation(p){
+  try{
+    let res = null;
+    if (p.reservation_id) {
+      const r = await sb.from('reservations').select('*').eq('id', p.reservation_id).limit(1);
+      if (!r.error && r.data && r.data[0] && !r.data[0].done && !r.data[0].cancelled) res = r.data[0];
+    }
+    const date = p.next_consult_date, time = dlPhmmm(p.next_consult_time);
+    if (!date) {
+      if (res) { await dlCloseReservation(res.id, 'cancel'); await sb.from('daily_prospects').update({ reservation_id: null }).eq('id', p.id); return '예약 취소 처리(가망고객은 유지)'; }
+      return '';
+    }
+    const fields = { scheduled_at: dlSchedIso(date, time), time_tbd: !time };
+    if (res) {
+      const { error } = await sb.from('reservations').update(fields).eq('id', res.id);
+      if (error) throw error;
+      return '예약 일정 갱신';
+    }
+    /* 같은 날 같은 고객 이름으로 직접 등록한 예약이 있으면 새로 만들지 않고 연결할지 묻는다 */
+    const cand = await sb.from('reservations').select('*').eq('manager_name', p.manager_name).is('prospect_id', null).eq('done', false);
+    const same = (!cand.error && cand.data || []).filter(r => !r.cancelled && String(r.memo || '').indexOf(p.customer_name) >= 0 && new Date(r.scheduled_at).toDateString() === new Date(fields.scheduled_at).toDateString());
+    if (same.length && confirm(`같은 날 이미 직접 등록한 예약이 있습니다.\n\n${new Date(same[0].scheduled_at).toLocaleString('ko-KR')} · ${same[0].memo}\n\n[확인] 이 예약을 가망고객과 연결 (새로 만들지 않음)\n[취소] 따로 새 예약 만들기`)) {
+      const { error } = await sb.from('reservations').update({ prospect_id: p.id }).eq('id', same[0].id);
+      if (error) throw error;
+      await sb.from('daily_prospects').update({ reservation_id: same[0].id }).eq('id', p.id);
+      return '기존 예약과 연결';
+    }
+    const ins = await sb.from('reservations').insert([Object.assign({ manager_name: p.manager_name, memo: dlResMemo(p), prospect_id: p.id }, fields)]).select();
+    if (ins.error) throw ins.error;
+    await sb.from('daily_prospects').update({ reservation_id: ins.data[0].id }).eq('id', p.id);
+    return '예약관리에 자동 등록';
+  }catch(e){
+    console.error(e);
+    alert('가망고객은 저장했지만 예약 연동 중 오류가 났어요: ' + (e.message || e) + '\n예약관리에서 확인해 주세요.');
+    return '예약 연동 오류';
+  }
+}
+/* 예약관리 쪽 변경 → 가망고객에 반영 (예약관리 함수에서 호출) */
+async function dlOnResEdit(id, iso, tbd){
+  try{
+    const d = new Date(iso), p2 = n => String(n).padStart(2, '0');
+    await sb.from('daily_prospects').update({ next_consult_date: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, next_consult_time: tbd ? null : `${p2(d.getHours())}:${p2(d.getMinutes())}`, last_progress_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('reservation_id', id);
+  }catch(e){ console.error(e); }
+}
+async function dlOnResDone(id, done){
+  try{
+    const now = new Date().toISOString();
+    if (done) { await sb.from('daily_prospects').update({ reservation_id: null, next_consult_date: null, next_consult_time: null, last_progress_at: now, updated_at: now }).eq('reservation_id', id); return; }
+    const r = await sb.from('reservations').select('prospect_id,scheduled_at,time_tbd').eq('id', id).limit(1);
+    const x = r.data && r.data[0]; if (!x || !x.prospect_id) return;
+    const d = new Date(x.scheduled_at), p2 = n => String(n).padStart(2, '0');
+    await sb.from('daily_prospects').update({ reservation_id: id, next_consult_date: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, next_consult_time: x.time_tbd ? null : `${p2(d.getHours())}:${p2(d.getMinutes())}`, updated_at: now }).eq('id', x.prospect_id);
+  }catch(e){ console.error(e); }
+}
+async function dlOnResDelete(id){
+  try{ await sb.from('daily_prospects').update({ reservation_id: null, next_consult_date: null, next_consult_time: null, updated_at: new Date().toISOString() }).eq('reservation_id', id); }catch(e){ console.error(e); }
+}
+
+/* ---------- 3) 마스터: 팀장별 입력 현황 ---------- */
+function dlSetStatusMode(m){ dlStatusMode = m; dlRender(); }
+function dlRange(){
+  const d = dlDate;
+  if (dlStatusMode === 'day') return [d, d];
+  if (dlStatusMode === 'week') { const dt = new Date(d + 'T00:00:00'); const wd = (dt.getDay() + 6) % 7; const from = monAddDays(d, -wd); return [from, monAddDays(from, 6)]; }
+  const y = d.slice(0, 7); return [y + '-01', y + '-' + String(new Date(Number(y.slice(0, 4)), Number(y.slice(5, 7)), 0).getDate()).padStart(2, '0')];
+}
+function dlStatusHtml(){
+  const [from, to] = dlRange();
+  const inR = s => { const k = String(s).slice(0, 10); return k >= from && k <= to; };
+  const names = dlNames();
+  const rows = names.map(n => {
+    const ds = dlAct.filter(d => d.manager_name === n && inR(d.activity_date));
+    const off = ds.filter(d => d.is_off).length;
+    const work = ds.filter(d => !d.is_off && (monSecOf(d) !== null || monAttOf(d) !== null));
+    const sec = work.reduce((s, d) => s + (monSecOf(d) || 0), 0), att = work.reduce((s, d) => s + (monAttOf(d) || 0), 0);
+    const newP = dlPros.filter(p => p.manager_name === n && inR(p.activity_date)).length;
+    const mine = dlPros.filter(p => p.manager_name === n && DL_DONE_STAGES.indexOf(p.stage) < 0);
+    const fix = mine.filter(p => p.next_consult_date).length, tbd = mine.length - fix;
+    const day = dlStatusMode === 'day' ? (ds[0] ? (ds[0].is_off ? '휴무' : (work.length ? '입력 완료' : '메모만')) : '미입력') : '';
+    return { n, off, workDays: work.length, sec, att, newP, fix, tbd, day, hasAny: ds.length > 0 };
+  });
+  const doneN = rows.filter(r => dlStatusMode === 'day' ? (r.day === '입력 완료' || r.day === '휴무') : r.workDays + r.off > 0).length;
+  const dayTag = t => t === '입력 완료' ? '<span class="badge badge-done">입력 완료</span>' : t === '휴무' ? '<span class="badge" style="background:#EFEDE6;">휴무</span>' : `<span class="badge" style="background:var(--amber-bg);color:var(--amber);">${t}</span>`;
+  const mBtn = (m, l) => `<button class="${dlStatusMode === m ? 'act' : 'secondary'} small" onclick="dlSetStatusMode('${m}')">${l}</button>`;
+  const body = rows.map(r => `<tr><td><a href="#" onclick="dlMgr='${escAttr(r.n)}';dlView='today';dlRender();return false;">${escapeHtml(r.n)}</a></td>
+      ${dlStatusMode === 'day' ? `<td>${dayTag(r.day)}</td>` : `<td>${r.workDays}일 입력 · 휴무 ${r.off}일</td>`}
+      <td>${r.workDays ? monFmtDur(r.sec) : '-'}</td><td>${r.workDays ? r.att.toLocaleString('ko-KR') : '-'}</td><td>${r.workDays && r.att ? monFmtDur(r.sec / r.att) : '-'}</td>
+      <td>${r.newP}</td><td>${r.fix}</td><td>${r.tbd}</td></tr>`).join('');
+  const log = dlLog.length ? `<div class="card"><div style="font-weight:700;margin-bottom:6px;">🕘 입력·수정 이력 (최근 ${dlLog.length}건)</div><div style="overflow-x:auto;"><table style="min-width:600px;"><thead><tr><th>시각</th><th>입력자</th><th>대상</th><th>내용</th></tr></thead><tbody>${dlLog.map(l => `<tr><td style="font-size:12px;">${escapeHtml(dbFmt(dbTs(l.changed_at)))}</td><td>${escapeHtml(l.changed_by || '')}</td><td style="font-size:12px;">${escapeHtml((l.target_manager || '') + ' ' + String(l.target_date || '').slice(0, 10))}</td><td style="font-size:12px;"><b>${escapeHtml(l.action || '')}</b> ${escapeHtml(l.detail || '')}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+  return `<div class="card"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
+      ${mBtn('day', '일간')}${mBtn('week', '주간')}${mBtn('month', '월간')}
+      <button class="secondary small" onclick="dlDate=monAddDays(dlDate,${dlStatusMode === 'day' ? -1 : dlStatusMode === 'week' ? -7 : -30});dlRender()">◀</button>
+      <input type="date" value="${escAttr(dlDate)}" onchange="dlSetDate(this.value)" style="width:auto;">
+      <button class="secondary small" onclick="dlDate=monAddDays(dlDate,${dlStatusMode === 'day' ? 1 : dlStatusMode === 'week' ? 7 : 30});dlRender()">▶</button>
+      <span class="sub" style="margin:0 0 0 8px;">${from === to ? from : from + ' ~ ' + to} · ${dlStatusMode === 'day' ? `입력 완료·휴무 ${doneN}/${rows.length}명` : `입력이 있는 팀장 ${doneN}/${rows.length}명`}</span></div>
+      <div style="overflow-x:auto;"><table style="min-width:720px;"><thead><tr><th>팀장</th><th>${dlStatusMode === 'day' ? '입력 상태' : '입력·휴무'}</th><th>총 통화시간</th><th>통화 시도(통)</th><th title="총 통화시간 ÷ 시도 횟수. 연결된 통화의 평균이 아닙니다">시도 1회당 통화시간</th><th>신규 가망</th><th title="진행 중 가망고객 중 다음 상담일이 있는 수">상담일 확정</th><th title="진행 중 가망고객 중 다음 상담일이 없는 수">상담일 미정</th></tr></thead><tbody>${body}</tbody></table></div>
+      <div class="sub" style="margin:8px 0 0;">이름을 누르면 그 팀장의 영업일지를 열어 고칠 수 있습니다. 휴무일은 통화시간·시도 합계와 평균에서 빠집니다. 시도 1회당 통화시간은 <b>통화시간 ÷ 시도 횟수</b>이며 연결된 통화의 평균이 아닙니다. 상담일 확정·미정은 지금 진행 중인 가망고객 기준(기간과 무관)입니다.</div></div>${log}`;
 }
 </script>
 </body>
