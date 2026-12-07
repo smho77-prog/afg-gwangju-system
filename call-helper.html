@@ -175,9 +175,15 @@ if(!store.mine||typeof store.mine!=='object')store.mine={};
 if(!Array.isArray(store.pat))store.pat=[];
 
 /* ---------- 공통 블록 ---------- */
+var TRUST=[
+ {t:'말씀 들어보니 {고객}께서는 {주제} 중에서 지금 이 부분이 제일 마음에 걸리시는 거네요. 제가 맞게 이해했나요?',cue:'고객이 한 말을 요약해서 되돌려줍니다. “내 말을 들어주는 사람”이라는 느낌이 첫 번째 신뢰입니다.'},
+ {t:'저는 한 회사 상품을 권하는 사람이 아니라 여러 보험사를 비교하는 일을 하다 보니, 같은 이름의 {주제} 보험도 가입 시기와 구성에 따라 보장이 꽤 다른 경우를 자주 봅니다.',cue:'“나는 비교하는 전문가”라는 위치를 한 문장으로만 말합니다. 자랑처럼 길게 말하지 않습니다.'},
+ {t:'그래서 보험 이름만 보시면 안 되고, 어떤 병명까지 나오는지·언제 가입했는지·갱신인지 이 세 가지만 보셔도 내 보험이 괜찮은지 어느 정도 감이 와요.',cue:'고객이 바로 써먹을 수 있는 정보 한 가지를 먼저 줍니다. 받아가는 게 있어야 다음 질문에도 답해 줍니다.'},
+ {t:'지금 말씀하신 것만으로는 정확히 말씀드리기 어려워요. 가입하신 내용을 같이 보면서 말씀드리는 게 정확한데, 본인 확인만 먼저 간단히 해도 될까요?',cue:'확인이 필요한 이유를 말하고 허락을 먼저 받습니다. 고객 답이 2~3번 오간 뒤에 꺼내세요. 첫 통화 1~2분 안에는 확인 질문을 하지 않습니다.'}
+];
 var INFO=[
- {t:'성함 {고객 이름} 맞으시죠? → 전화번호 맞으시죠? → 생년월일 {생년} 맞으시죠?',cue:'세 번 모두 “네”를 받는 게 목표입니다. 앞에서 “네”를 반복하면 뒤에서도 거절이 줄어듭니다.'},
- {t:'정확한 확인을 위해 뒷자리까지 말씀해 주시겠어요?'},
+ {t:'성함 {고객 이름} 맞으시죠? → 전화번호 맞으시죠? → 생년월일 {생년} 맞으시죠?',cue:'여기까지가 1단계입니다. 세 번 모두 “네”를 받는 게 목표이고, 앞에서 “네”를 반복하면 뒤에서도 거절이 줄어듭니다.'},
+ {t:'(가입내역을 직접 조회해야 할 때만, 위 확인이 부드럽게 끝난 뒤) 가입하신 내용을 정확히 찾으려면 뒷자리까지 필요한데, 말씀해 주셔도 될까요?',cue:'2단계입니다. 1단계 직후 바로 이어 묻지 않습니다. 대화가 한 번 더 오간 뒤, 조회가 필요한 시점에 묻습니다.'},
  {t:'(거절하면 ①) 보험도 금융상품이라 본인 확인이 필수예요. 확인 목적으로만 쓰이고, 분석이 끝나면 가입하신 보험 리포트도 함께 보내드릴 수 있어요.'},
  {t:'(거절하면 ②, 어르신 제외) 걱정되시면 제가 본인확인 알림톡을 보내드릴 테니 직접 인증해 주세요. 그러면 불필요한 절차도 줄어들어요.'}
 ];
@@ -745,7 +751,8 @@ function stepBody(t,st){
    var tag=q.k==='q'?'질문':(q.k==='note'?'알아두기':'주의');
    h+='<div class="qcard '+(q.k==='q'?'':q.k)+'"><div class="tag">'+tag+'</div><div style="display:flex;gap:8px;align-items:flex-start"><div class="ltxt" style="flex:1">'+f.html+'</div>'+(q.k==='q'?cpBtn(f.plain):'')+'</div>'+((!exp&&q.why)?'<div class="cue">'+esc(q.why)+'</div>':'')+'</div>';
   });
-  h+='<details class="more" '+(exp?'':'open')+'><summary>정보확인 3번 “네” 받기</summary><div class="in">'+INFO.map(function(it){return lineHTML(it,null,!exp);}).join('')+'</div></details>';
+  h+='<details class="more" '+(exp?'':'open')+'><summary>① 신뢰 쌓기 — 본인확인 전에 먼저 (질문 2~3번 뒤)</summary><div class="in">'+TRUST.map(function(it){return lineHTML(it,null,!exp);}).join('')+'</div></details>';
+  h+='<details class="more" '+(exp?'':'open')+'><summary>② 정보확인 — 신뢰 쌓은 뒤 “네” 받기</summary><div class="in">'+INFO.map(function(it){return lineHTML(it,null,!exp);}).join('')+'</div></details>';
   h+='<details class="more" '+(exp?'':'open')+'><summary>병력·직업 확인</summary><div class="in">'+HEALTH.map(function(it){return lineHTML(it,null,!exp);}).join('')+'</div></details>';
  }else if(st.k==='compare'){
   h+='<div class="stt">설계 후 비교·추천이유<small>설계안이 나온 뒤 타사와 비교하고 추천 이유를 설명합니다. 노란 부분은 직접 채워 말하세요.</small></div>';
