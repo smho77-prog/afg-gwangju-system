@@ -2785,6 +2785,7 @@ function switchTab(name) {
   if (name === 'claimform') cfOpen();
   if (name === 'home') hmRender();
   if (name === 'dailylog') dlOpen();
+  if (name === 'reserve') { try { loadReservations().catch(function(){}); } catch (e) {} } /* 다른 화면에서 바뀐 예약 반영 */
   if (name === 'notice') ntcOpenTab();
 }
 
@@ -15997,6 +15998,8 @@ async function dlReload(){
     }
     dlReady = !dlSetupErr;
   }catch(e){ dlSetupErr = (e && e.message) || String(e); dlReady = false; }
+  /* 예약관리·오늘의 할 일은 로그인 때 읽은 목록을 쓰므로, 영업일지에서 바뀐 예약을 바로 보이게 다시 읽는다 */
+  if (dlReady) { try { if (typeof loadReservations === 'function') await loadReservations(); } catch (e) {} }
   dlBusy = false; dlRender();
 }
 async function dlWriteLog(action, detail, mgr, date){
