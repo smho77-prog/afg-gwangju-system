@@ -81,6 +81,19 @@ details.imp summary{cursor:pointer;font-weight:600}
 .seg{display:flex;gap:4px;flex-wrap:wrap}.seg .btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .chk{display:flex;gap:10px 14px;flex-wrap:wrap}.chk label{flex-direction:row;align-items:center;gap:4px;font-weight:500;color:var(--ink)}
 .pv{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff}.pvimg{max-width:100%;max-height:70vh;display:block;margin:0 auto;border-radius:8px}
+.pend{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.pend:empty{display:none}
+.pend .it{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:var(--accent-soft)}
+.pend .it span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pend img{width:36px;height:36px;object-fit:cover;border-radius:5px}
+.sep{display:flex;gap:5px;align-items:center;font-size:12.5px}
+.sep[hidden],.mbar[hidden]{display:none}
+.pick{display:inline-flex;gap:4px;align-items:center;font-size:12.5px;color:var(--muted);margin-left:auto;cursor:pointer}
+.card.picked{outline:2px solid var(--accent)}
+.mbar{position:sticky;top:0;z-index:20;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--navy);color:#fff;border-radius:10px;padding:8px 12px}
+.mbar .btn{color:var(--ink)}.mbar .btn.pri{color:#fff}
+.orig{white-space:pre-wrap;overflow-wrap:anywhere;background:#FBFAF7;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:40vh;overflow:auto}
+.mpick label{flex-direction:row;gap:7px;align-items:flex-start;color:var(--ink);font-weight:500}
 .lead input{width:54px;border:1px solid var(--line);border-radius:6px;padding:3px 6px;text-align:center}
 </style>
 </head>
@@ -97,12 +110,14 @@ details.imp summary{cursor:pointer;font-weight:600}
   <section class="drop" id="drop" aria-label="자료 넣는 곳">
     <div>
       <h2>자료를 여기에 던져 넣으세요</h2>
-      <textarea id="paste" rows="4" placeholder="카톡·메일로 받은 안내 글을 붙여넣으세요."></textarea>
-      <div class="row"><button class="btn pri" id="btnText" type="button">글 정리하기</button><span class="hint">회사·종류·적용일은 글에서 찾아 미리 채웁니다. 틀리면 접수함에서 고치세요.</span></div>
+      <textarea id="paste" rows="4" placeholder="카톡·메일로 받은 안내 글을 붙여넣으세요. 사진 설명이면 사진도 함께 넣어 주세요."></textarea>
+      <div class="pend" id="pend"></div>
+      <div class="row"><button class="btn pri" id="btnAdd" type="button">접수함에 등록</button><label class="sep" id="sepBox" hidden><input type="checkbox" id="sep"> 서로 다른 내용이라 따로 등록</label></div>
+      <div class="hint" id="addHint" style="margin-top:5px"></div>
     </div>
     <div style="display:flex;flex-direction:column;gap:6px;justify-content:center">
-      <label class="filebtn"><input type="file" id="files" multiple accept="image/*,.pdf,.xls,.xlsx,.csv,.txt"><b>파일 선택 또는 끌어다 놓기</b><small class="hint">이미지 · PDF · 엑셀 (파일당 45MB까지)</small></label>
-      <span class="hint">PDF·엑셀은 안의 글자를 읽어 채웁니다. 이미지는 글자를 읽지 못하니 Claude 채팅에서 받은 요약을 아래 칸에 붙여넣거나 접수함에서 직접 적어 주세요. 원본은 보관되어 나중에 다시 열 수 있습니다.</span>
+      <label class="filebtn"><input type="file" id="files" multiple accept="image/*,.pdf,.xls,.xlsx,.csv,.txt"><b>파일 선택 또는 끌어다 놓기</b><small class="hint">이미지 · PDF · 엑셀 (파일당 45MB까지) · 복사한 사진은 글 칸에 Ctrl+V</small></label>
+      <span class="hint">파일을 넣어도 바로 올라가지 않고 글 칸 아래에 대기합니다. 글과 파일은 한 건의 자료로 등록됩니다. 이미지는 글자를 읽지 못하니 설명 글을 같이 넣거나 접수함에서 적어 주세요.</span>
     </div>
   </section>
 
@@ -115,6 +130,7 @@ details.imp summary{cursor:pointer;font-weight:600}
   </details>
 
   <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="mbar" id="mbar" hidden></div>
   <main id="view"></main>
 </div>
 
@@ -394,12 +410,41 @@ async function patch(id,fields){
 }
 function find(id){for(var i=0;i<ITEMS.length;i++){if(String(ITEMS[i].id)===String(id))return ITEMS[i];}return null;}
 
+/* ---------- 원본(파일·원문) ----------
+   file_path 칸: 파일 하나만 있으면 예전처럼 경로 글자, 원문 글이 있거나 파일이 여러 개면 {"files":[{p,n,k}],"text":""} 글자 */
+function origOf(r){
+  var v=String(r.file_path||'');
+  if(v.charAt(0)==='{'){try{var o=JSON.parse(v);return {files:o.files||[],text:o.text||''};}catch(e){}}
+  return {files:v?[{p:v,n:r.source_name||'원본',k:r.source_kind}]:[],text:''};
+}
+function packOrig(files,text){
+  if(!text&&!files.length)return null;
+  if(!text&&files.length===1)return files[0].p;
+  return JSON.stringify({files:files,text:text||''});
+}
+function origFields(files,text){
+  var f={file_path:packOrig(files,text)};
+  if(files.length){f.source_kind=files[0].k;f.source_name=(text?'글 + ':'')+files[0].n+(files.length>1?' 외 '+(files.length-1)+'개':'');}
+  else{f.source_kind='text';f.source_name='붙여넣은 글';}
+  return f;
+}
+async function removeUnused(paths){
+  var used={};
+  ITEMS.forEach(function(i){origOf(i).files.forEach(function(x){used[x.p]=1;});});
+  var gone=paths.filter(function(p){return !used[p];});
+  if(gone.length){try{await SB().storage.from(BUCKET).remove(gone);}catch(e){}}
+}
+
 /* ---------- 중복 확인 ---------- */
 async function sha(buf){try{var h=await crypto.subtle.digest('SHA-256',buf);return Array.prototype.map.call(new Uint8Array(h),function(b){return ('0'+b.toString(16)).slice(-2);}).join('');}catch(e){return null;}}
-function dupOf(h){if(!h)return null;for(var i=0;i<ITEMS.length;i++){if(ITEMS[i].file_hash===h)return ITEMS[i];}return null;}
-function askDup(h){
-  var d=dupOf(h); if(!d)return true;
-  return confirm('같은 자료를 이미 올렸습니다.\n['+(d.company||'회사 미지정')+'] '+d.title+'\n그래도 또 올릴까요?');
+function textHash(v){return sha(new TextEncoder().encode(v.replace(/\s+/g,'').toLowerCase()));}
+function dupOf(h){if(!h)return null;for(var i=0;i<ITEMS.length;i++){if(splitTags(ITEMS[i].file_hash).indexOf(h)>=0)return ITEMS[i];}return null;}
+function askDup(hashes){
+  for(var i=0;i<hashes.length;i++){
+    var d=dupOf(hashes[i]);
+    if(d)return confirm('같은 자료를 이미 올렸습니다.\n['+(d.company||'회사 미지정')+'] '+d.title+'\n그래도 또 올릴까요?');
+  }
+  return true;
 }
 /* ---------- 접수 ---------- */
 async function uploadOriginal(file){
@@ -409,30 +454,139 @@ async function uploadOriginal(file){
   if(r.error)throw r.error;
   return path;
 }
-async function takeText(){
-  var ta=$('paste'), v=ta.value.trim();
-  if(!v){toast('붙여넣을 글을 먼저 입력해 주세요.');return;}
-  var th=await sha(new TextEncoder().encode(v.replace(/\s+/g,'').toLowerCase()));
-  if(!askDup(th))return;
-  try{var dr=buildDraft('text','붙여넣은 글',v);dr.file_hash=th;await insertRow(dr);ta.value='';ui.tab='inbox';toast('접수함에 넣었습니다. 확인 후 확정해 주세요.');render();}
-  catch(e){showSetup(e.message||String(e));toast('저장하지 못했습니다.');}
+var PEND=[], busy=false;
+function addPending(list){
+  Array.prototype.slice.call(list).forEach(function(f){
+    if(f.size>45*1024*1024){toast(f.name+' 은(는) 45MB가 넘어 넣지 않았습니다.');return;}
+    if(PEND.some(function(x){return x.file.name===f.name&&x.file.size===f.size&&x.file.lastModified===f.lastModified;}))return;
+    var url=null; if(kindOf(f.name)==='image'){try{url=URL.createObjectURL(f);}catch(e){}}
+    PEND.push({file:f,url:url});
+  });
+  renderPending();
 }
-async function takeFiles(list){
-  var files=Array.prototype.slice.call(list), ok=0, noFile=0, fail=0;
-  for(var i=0;i<files.length;i++){
-    var f=files[i];
-    if(f.size>45*1024*1024){toast(f.name+' 은(는) 45MB가 넘어 건너뜁니다.');fail++;continue;}
-    var buf=await readBuf(f), fh=await sha(buf);
-    if(!askDup(fh)){continue;}
-    var kind=kindOf(f.name), text=await extractText(f,kind), d=buildDraft(kind,f.name,text);
-    d.file_hash=fh;
-    try{d.file_path=await uploadOriginal(f);}catch(e){d.file_path=null;noFile++;}
-    try{await insertRow(d);ok++;}catch(e){showSetup(e.message||String(e));fail++;break;}
+function dropPending(x){if(x.url)URL.revokeObjectURL(x.url);PEND=PEND.filter(function(y){return y!==x;});}
+function renderPending(){
+  $('pend').innerHTML=PEND.map(function(x,i){return '<div class="it">'+(x.url?'<img alt="" src="'+x.url+'">':'<b>'+kindLabel(kindOf(x.file.name))+'</b>')+'<span>'+esc(x.file.name)+'</span><button class="btn sm" type="button" data-rm="'+i+'">빼기</button></div>';}).join('');
+  var hasText=!!$('paste').value.trim(), n=PEND.length+(hasText?1:0);
+  $('sepBox').hidden=n<2; if(n<2)$('sep').checked=false;
+  $('addHint').textContent=n<2?'회사·종류·적용일은 글에서 찾아 미리 채웁니다. 틀리면 접수함에서 고치세요.':($('sep').checked?n+'건으로 따로 등록됩니다.':(hasText?'글 + ':'')+'파일 '+PEND.length+'개가 자료 1건으로 등록됩니다.');
+}
+/* 글과 파일 묶음 하나를 자료 1건으로 저장. 파일 올리기에 실패하면 저장하지 않고 대기 목록에 남긴다 */
+async function registerOne(text,entries){
+  var hashes=[], read=[], files=[];
+  if(text){var th=await textHash(text); if(th)hashes.push(th);}
+  for(var i=0;i<entries.length;i++){
+    var f=entries[i].file, fh=await sha(await readBuf(f)); if(fh)hashes.push(fh);
   }
-  if(ok){ui.tab='inbox';toast(ok+'개 파일을 접수함에 넣었습니다.'+(noFile?' (원본 보관 실패 '+noFile+'개: 위 SQL의 보관함 설정이 필요합니다)':''));}
-  else if(fail){toast('파일을 저장하지 못했습니다.');}
-  if(noFile&&!loadErr){showSetup('원본 파일 보관함(material-files)에 올리지 못했습니다.');}
-  render();
+  if(!askDup(hashes))return false;
+  try{
+    for(var j=0;j<entries.length;j++){
+      var g=entries[j].file, k=kindOf(g.name);
+      read.push(await extractText(g,k));
+      files.push({p:await uploadOriginal(g),n:g.name,k:k});
+    }
+    var d=text?buildDraft('text','붙여넣은 글',[text].concat(read).join('\n'))
+              :buildDraft(files[0].k,files[0].n,read.join('\n'));
+    Object.assign(d,origFields(files,text));
+    d.file_hash=hashes.join(',')||null;
+    await insertRow(d);
+  }catch(e){
+    await removeUnused(files.map(function(x){return x.p;}));
+    throw e;
+  }
+  return true;
+}
+async function takeAll(){
+  if(busy)return;
+  var text=$('paste').value.trim();
+  if(!text&&!PEND.length){toast('붙여넣을 글이나 파일을 먼저 넣어 주세요.');return;}
+  busy=true;$('btnAdd').disabled=true;$('btnAdd').textContent='올리는 중…';
+  var ok=0;
+  function clearText(){if($('paste').value.trim()===text)$('paste').value='';}
+  try{
+    if($('sep').checked){
+      if(text&&await registerOne(text,[])){ok++;clearText();}
+      var list=PEND.slice();
+      for(var i=0;i<list.length;i++){if(await registerOne('',[list[i]])){ok++;dropPending(list[i]);}}
+    }else{
+      var all=PEND.slice();
+      if(await registerOne(text,all)){ok++;clearText();all.forEach(dropPending);}
+    }
+    if(ok){ui.tab='inbox';toast(ok+'건을 접수함에 넣었습니다. 확인 후 확정해 주세요.');}
+  }catch(e){
+    toast((ok?ok+'건은 저장했고, ':'')+'저장하지 못했습니다: '+(e&&e.message||e));
+  }
+  busy=false;$('btnAdd').disabled=false;$('btnAdd').textContent='접수함에 등록';
+  renderPending();render();
+}
+
+/* ---------- 합치기 ---------- */
+var PICK=[];
+function picked(){return PICK.map(find).filter(Boolean);}
+function renderMergeBar(){
+  PICK=PICK.filter(find);
+  var b=$('mbar'); b.hidden=!PICK.length;
+  b.innerHTML=PICK.length?'<b>'+PICK.length+'건 선택</b><span style="flex:1">'+(PICK.length<2?'합칠 자료를 하나 더 선택하세요.':'같은 공지라면 1건으로 합칠 수 있습니다.')+'</span><button class="btn pri sm" type="button" data-m="merge"'+(PICK.length<2?' disabled':'')+'>합치기</button><button class="btn sm" type="button" data-m="clear">선택 해제</button>':'';
+}
+function uniq(a){return a.filter(function(x,i){return x&&a.indexOf(x)===i;});}
+function mergedFields(base,rows){
+  var all=[base].concat(rows.filter(function(r){return r!==base;}));
+  function first(k){for(var i=0;i<all.length;i++){if(all[i][k])return all[i][k];}return null;}
+  function tags(k){return uniq([].concat.apply([],all.map(function(r){return splitTags(r[k]);})));}
+  var files=[], seen={}, texts=[];
+  all.forEach(function(r){
+    var o=origOf(r);
+    o.files.forEach(function(x){if(!seen[x.p]){seen[x.p]=1;files.push(x);}});
+    /* 원문이 저장되기 전에 올린 글 자료는 요약을 원문 대신 남긴다 */
+    if(o.text)texts.push(o.text);
+  });
+  var sum=uniq([].concat.apply([],all.map(lines)));
+  var real=sum.filter(function(x){return x.indexOf('(요약 없음)')!==0;});
+  var wk=uniq([].concat.apply([],all.map(worksOf)));
+  if(wk.length>1)wk=wk.filter(function(x){return x!=='기타';});
+  var must=all.filter(needDirect);
+  var chat=all.every(chatDone), direct=must.length>0&&all.every(directDone);
+  function last(k){return all.map(function(r){return r[k];}).filter(Boolean).sort().pop()||null;}
+  var f=origFields(files,uniq(texts).join('\n\n──────\n\n'));
+  Object.assign(f,{
+    company:first('company'), apply_date:first('apply_date'),
+    summary:(real.length?real:sum).join('\n'),
+    products:tags('products').join(',')||null, work_tags:wk.join(',')||null, mtype:wk[0]||'기타',
+    file_hash:tags('file_hash').join(',')||null,
+    importance:must.length?'must':'ref',
+    confirmed:all.every(function(r){return r.confirmed;}),
+    deliver_status:chat?'done':'todo', delivered_at:chat?last('delivered_at'):null,
+    direct_done:direct, direct_at:direct?last('direct_at'):null
+  });
+  return f;
+}
+async function doMerge(base,rows){
+  await patch(base.id,mergedFields(base,rows));
+  var others=rows.filter(function(r){return r!==base;});
+  for(var i=0;i<others.length;i++){
+    var d=await SB().from(TABLE).delete().eq('id',others[i].id); if(d.error)throw d.error;
+    ITEMS=ITEMS.filter(function(x){return x!==others[i];});
+  }
+}
+function openMerge(){
+  var rows=picked(); if(rows.length<2)return;
+  var cos=uniq(rows.map(function(r){return r.company;}));
+  /* 처음 선택값: 원문 글이 있는 자료 → 회사가 정해진 자료 → 첫 번째 */
+  var def=0;
+  [function(r){return r.company;},function(r){return origOf(r).text;}].forEach(function(t){for(var i=rows.length-1;i>=0;i--){if(t(rows[i]))def=i;}});
+  $('dlg').innerHTML='<b>'+rows.length+'건을 1건으로 합치기</b><div class="hint">남길 제목을 고르세요. 파일·원문·핵심 내용·태그는 모두 모읍니다. 하나라도 필독이면 필독, 모두 전달한 경우에만 전달 완료로 남고, 확정 전 자료가 섞이면 접수함으로 갑니다.</div>'+
+    (cos.length>1?'<div class="setup">보험사가 서로 다릅니다('+esc(cos.join(', '))+'). 같은 공지가 맞는지 확인해 주세요. 보험사는 아래에서 고른 자료를 따릅니다.</div>':'')+
+    '<div class="mpick" style="display:flex;flex-direction:column;gap:6px">'+rows.map(function(r,i){return '<label><input type="radio" name="mbase" value="'+i+'"'+(i===def?' checked':'')+'> <span>['+esc(r.company||'회사 미지정')+'] '+esc(r.title)+' <span class="hint">('+esc(r.source_name||'-')+')</span></span></label>';}).join('')+'</div>'+
+    '<div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="mCancel">취소</button><button class="btn pri" type="button" id="mOk">합치기</button></div>';
+  $('ov').hidden=false;
+  $('mCancel').onclick=closeEdit;
+  $('mOk').onclick=async function(){
+    var sel=document.querySelector('input[name="mbase"]:checked'), base=rows[+sel.value];
+    $('mOk').disabled=true;
+    try{await doMerge(base,rows);PICK=[];closeEdit();toast('1건으로 합쳤습니다. 내용은 수정에서 다듬을 수 있습니다.');}
+    catch(e){closeEdit();toast('합치지 못했습니다: '+(e&&e.message||e));await load();}
+    render();
+  };
 }
 function mapProds(v){var a=Array.isArray(v)?v:splitTags(v),out=[];a.forEach(function(x){x=String(x).trim();var k=PROD_KEYS.indexOf(x)>=0?x:guess(PRODUCTS,x,null);if(k&&out.indexOf(k)<0)out.push(k);});return out;}
 function mapWorks(v){var a=Array.isArray(v)?v:splitTags(v),out=[];a.forEach(function(x){var k=mapType(x);if(out.indexOf(k)<0)out.push(k);});return out;}
@@ -486,12 +640,13 @@ function tagPills(r){
 }
 function card(r,mode){
   var must=needDirect(r), done=closed(r);
-  var h='<article class="card '+(must?'must':'ref')+(done?' done':'')+'">';
+  var on=PICK.indexOf(String(r.id))>=0, o=origOf(r);
+  var h='<article class="card '+(must?'must':'ref')+(done?' done':'')+(on?' picked':'')+'">';
   h+='<div class="meta"><span class="pill co">'+esc(r.company||'회사 미지정')+'</span><span class="pill '+(must?'must':'')+'">'+(must?'필독':'참고')+'</span>'+tagPills(r);
   if(r.apply_date)h+='<span class="pill warn">'+fmt(pIso(r.apply_date))+' 적용</span>';
-  h+='</div><h3>'+esc(r.title)+'</h3>';
+  h+='<label class="pick"><input type="checkbox" data-pick="'+r.id+'"'+(on?' checked':'')+'> 합치기 선택</label></div><h3>'+esc(r.title)+'</h3>';
   h+='<ul>'+lines(r).map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ul>';
-  h+='<div class="src"><span class="pill">'+kindLabel(r.source_kind)+'</span> 원본: '+esc(r.source_name||'-')+(r.file_path?' <button class="btn sm" type="button" data-act="preview" data-id="'+r.id+'">미리보기</button>':'')+'</div>';
+  h+='<div class="src"><span class="pill">'+kindLabel(r.source_kind)+'</span> 원본: '+esc(r.source_name||'-')+(r.file_path?' <button class="btn sm" type="button" data-act="preview" data-id="'+r.id+'">'+(o.files.length?'미리보기':'원문 보기')+'</button>':'')+'</div>';
   h+='<div class="ctrl">';
   if(mode==='inbox'){
     h+='<button class="btn pri sm" type="button" data-act="confirm" data-id="'+r.id+'">확정</button>';
@@ -599,7 +754,7 @@ function viewMonthly(){
   return '<div class="sec"><h2>월간 정리 <span class="hint">적용일이 그 달인 확정 자료를 회사별로 묶었습니다. 오전 조회·단톡방 전달용으로 복사하세요.</span></h2><div class="row" style="margin:0"><select id="month" aria-label="월 선택" style="border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:#fff">'+o.map(function(m){return '<option value="'+m+'"'+(m===ui.month?' selected':'')+'>'+m.slice(0,4)+'년 '+(+m.slice(5))+'월</option>';}).join('')+'</select><button class="btn pri" type="button" data-act="copy">전체 복사</button></div><div class="mbox">'+esc(monthText())+'</div></div>';
 }
 function render(){
-  stats();tabs();
+  stats();tabs();renderMergeBar();
   $('view').innerHTML=ui.tab==='today'?viewToday():ui.tab==='inbox'?viewInbox():ui.tab==='library'?viewLibrary():ui.tab==='schedule'?viewSchedule():viewMonthly();
 }
 
@@ -617,7 +772,8 @@ function openEdit(id){
    '<label>업무 (여러 개 선택 가능)</label>'+chkBoxes('eWork',TYPE_KEYS,curW)+
    '<label>적용일<input type="date" id="eDate" value="'+esc(r.apply_date?String(r.apply_date).slice(0,10):'')+'"></label>'+
    '<label>핵심 내용 (한 줄에 하나씩)<textarea id="eSum" rows="5">'+esc(lines(r).join('\n'))+'</textarea></label>'+
-   '<label>원본 파일 '+(r.file_path?'바꾸기':'붙이기')+' (사진·PDF·엑셀, 미리보기용)<input type="file" id="eFile" accept="image/*,.pdf,.xls,.xlsx,.csv,.txt"></label>'+
+   (origOf(r).files.length?'<label>붙어 있는 파일 (뺄 파일만 체크)</label><div class="chk" id="eDel">'+origOf(r).files.map(function(x,i){return '<label><input type="checkbox" value="'+i+'"> '+esc(x.n)+' 빼기</label>';}).join('')+'</div>':'')+
+   '<label>파일 추가 (사진·PDF·엑셀, 여러 개 가능)<input type="file" id="eFile" multiple accept="image/*,.pdf,.xls,.xlsx,.csv,.txt"></label>'+
    '<div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="eCancel">취소</button><button class="btn pri" type="button" id="eSave" data-id="'+r.id+'">저장</button></div>';
   $('ov').hidden=false;
   $('eCancel').onclick=closeEdit;
@@ -627,29 +783,41 @@ function openEdit(id){
     var pr=checked('eProd'), wk=checked('eWork');
     var f={title:title,company:$('eCo').value||null,mtype:wk[0]||'기타',work_tags:wk.join(',')||null,products:pr.join(',')||null,importance:$('eImp').value,apply_date:$('eDate').value||null,summary:$('eSum').value.trim()};
     try{
-      var nf=$('eFile').files[0];
-      if(nf){
-        if(nf.size>45*1024*1024){toast('45MB가 넘는 파일은 붙일 수 없습니다.');return;}
-        var np=await uploadOriginal(nf), old=r.file_path;
-        f.file_path=np; f.source_kind=kindOf(nf.name); f.source_name=nf.name;
-        if(V2OK){var nh=await sha(await readBuf(nf)); if(nh)f.file_hash=nh;}
-        await patch(id,f);
-        if(old){try{await SB().storage.from(BUCKET).remove([old]);}catch(x){}}
-      }else{await patch(id,f);}
+      var o=origOf(r), del=checked('eDel').map(Number), add=Array.prototype.slice.call($('eFile').files);
+      if(add.some(function(x){return x.size>45*1024*1024;})){toast('45MB가 넘는 파일은 붙일 수 없습니다.');return;}
+      $('eSave').disabled=true;
+      var removed=[];
+      if(del.length||add.length){
+        var keep=o.files.filter(function(x,i){if(del.indexOf(i)>=0){removed.push(x.p);return false;}return true;});
+        var hs=splitTags(r.file_hash);
+        for(var i=0;i<add.length;i++){
+          keep.push({p:await uploadOriginal(add[i]),n:add[i].name,k:kindOf(add[i].name)});
+          var nh=await sha(await readBuf(add[i])); if(nh&&hs.indexOf(nh)<0)hs.push(nh);
+        }
+        Object.assign(f,origFields(keep,o.text));
+        f.file_hash=hs.join(',')||null;
+      }
+      await patch(id,f);
+      await removeUnused(removed);
       closeEdit();toast('저장했습니다.');render();
-    }catch(e){toast('저장하지 못했습니다: '+(e.message||e));}
+    }catch(e){if($('eSave'))$('eSave').disabled=false;toast('저장하지 못했습니다: '+(e.message||e));}
   };
 }
 async function openPreview(id){
   var r=find(id); if(!r||!r.file_path)return;
-  var s=await SB().storage.from(BUCKET).createSignedUrl(r.file_path,600);
-  if(s.error||!s.data)throw (s.error||new Error('주소를 만들지 못했습니다'));
-  var url=s.data.signedUrl, k=r.source_kind, body;
-  if(k==='image')body='<img class="pvimg" alt="'+esc(r.title)+'" src="'+esc(url)+'">';
-  else if(k==='pdf')body='<iframe class="pv" title="'+esc(r.title)+'" src="'+esc(url)+'"></iframe>';
-  else body='<div class="empty">이 형식은 미리보기를 지원하지 않습니다. 아래 버튼으로 열어 주세요.</div>';
+  var o=origOf(r), body='';
+  if(o.text)body+='<div class="hint">받은 글 원문</div><div class="orig">'+esc(o.text)+'</div>';
+  for(var i=0;i<o.files.length;i++){
+    var x=o.files[i], s=await SB().storage.from(BUCKET).createSignedUrl(x.p,600);
+    if(s.error||!s.data)throw (s.error||new Error('주소를 만들지 못했습니다'));
+    var url=esc(s.data.signedUrl);
+    body+='<div class="row" style="justify-content:space-between;margin:0"><b>'+esc(x.n)+'</b><a class="btn sm" href="'+url+'" target="_blank" rel="noopener">새 창으로 열기</a></div>';
+    if(x.k==='image')body+='<img class="pvimg" alt="'+esc(x.n)+'" src="'+url+'">';
+    else if(x.k==='pdf')body+='<iframe class="pv" title="'+esc(x.n)+'" src="'+url+'"></iframe>';
+    else body+='<div class="hint">이 형식은 새 창으로 열어 확인해 주세요.</div>';
+  }
   $('dlg').style.width='min(960px,100%)';
-  $('dlg').innerHTML='<b>['+esc(r.company||'회사 미지정')+'] '+esc(r.title)+'</b><ul style="margin:0;padding-left:18px">'+lines(r).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>'+body+'<div class="row" style="justify-content:flex-end"><a class="btn" href="'+esc(url)+'" target="_blank" rel="noopener">새 창으로 열기</a><button class="btn pri" type="button" id="pvClose">닫기</button></div>';
+  $('dlg').innerHTML='<b>['+esc(r.company||'회사 미지정')+'] '+esc(r.title)+'</b><ul style="margin:0;padding-left:18px">'+lines(r).map(function(v){return '<li>'+esc(v)+'</li>';}).join('')+'</ul>'+body+'<div class="row" style="justify-content:flex-end"><button class="btn pri" type="button" id="pvClose">닫기</button></div>';
   $('ov').hidden=false; $('pvClose').onclick=closeEdit;
 }
 function closeEdit(){$('ov').hidden=true;$('dlg').innerHTML='';$('dlg').style.width='';}
@@ -672,22 +840,24 @@ $('view').addEventListener('click',async function(e){
     else if(act==='remove'&&r){
       if(!confirm('이 자료를 삭제할까요? 되돌릴 수 없습니다.'))return;
       var d=await SB().from(TABLE).delete().eq('id',r.id); if(d.error)throw d.error;
-      if(r.file_path){try{await SB().storage.from(BUCKET).remove([r.file_path]);}catch(x){}}
-      ITEMS=ITEMS.filter(function(x){return x!==r;});render();
+      ITEMS=ITEMS.filter(function(x){return x!==r;});
+      await removeUnused(origOf(r).files.map(function(x){return x.p;}));render();
     }else if(act==='done'&&r){await patch(id,{deliver_status:'done',delivered_at:iso(today)});toast(needDirect(r)?'단톡 전달을 기록했습니다. 필독이라 직접 확인도 체크해 주세요.':'단톡 전달 완료로 기록했습니다.');render();}
     else if(act==='direct'&&r){await patch(id,{direct_done:true,direct_at:iso(today)});toast('직접 확인 완료로 기록했습니다.');render();}
     else if(act==='undodirect'&&r){await patch(id,{direct_done:false,direct_at:null});render();}
     else if(act==='undo'&&r){await patch(id,{deliver_status:'todo',delivered_at:null});render();}
     else if(act==='preview'&&r){await openPreview(id);}
-    else if(act==='open'&&r&&r.file_path){
-      var s=await SB().storage.from(BUCKET).createSignedUrl(r.file_path,300);
-      if(s.error||!s.data)throw (s.error||new Error('주소를 만들지 못했습니다'));
-      window.open(s.data.signedUrl,'_blank');
-    }else if(act==='copy'){copyText(monthText(),'복사했습니다.');}
+    else if(act==='copy'){copyText(monthText(),'복사했습니다.');}
   }catch(err){toast('처리하지 못했습니다: '+(err&&err.message||err));}
 });
 $('view').addEventListener('change',function(e){
   var t=e.target;
+  var pk=t.getAttribute('data-pick');
+  if(pk){
+    PICK=PICK.filter(function(x){return x!==pk;}); if(t.checked)PICK.push(pk);
+    var c=t.closest('.card'); if(c)c.classList.toggle('picked',t.checked);
+    renderMergeBar();return;
+  }
   if(t.id==='month'){ui.month=t.value;render();}
   else if(t.id==='hideDone'){ui.hideDone=t.checked;render();}
   else if(t.id==='leadMust'||t.id==='leadRef'){
@@ -696,19 +866,31 @@ $('view').addEventListener('change',function(e){
     saveLead();render();
   }
 });
-$('btnText').addEventListener('click',takeText);
+$('btnAdd').addEventListener('click',takeAll);
+$('paste').addEventListener('input',renderPending);
+$('paste').addEventListener('paste',function(e){
+  var f=e.clipboardData&&e.clipboardData.files;
+  if(f&&f.length){e.preventDefault();addPending(f);}
+});
+$('sep').addEventListener('change',renderPending);
+$('pend').addEventListener('click',function(e){var b=e.target.closest('[data-rm]');if(!b||busy)return;var x=PEND[+b.getAttribute('data-rm')];if(x){dropPending(x);renderPending();}});
+$('mbar').addEventListener('click',function(e){
+  var b=e.target.closest('[data-m]');if(!b)return;
+  if(b.getAttribute('data-m')==='clear'){PICK=[];render();}else openMerge();
+});
 $('btnJson').addEventListener('click',takeJson);
 $('btnPrompt').addEventListener('click',function(){copyText(AI_PROMPT,'요청문을 복사했습니다.');});
-$('files').addEventListener('change',function(e){takeFiles(e.target.files);e.target.value='';});
+$('files').addEventListener('change',function(e){addPending(e.target.files);e.target.value='';});
 var drop=$('drop');
 ['dragenter','dragover'].forEach(function(n){drop.addEventListener(n,function(e){e.preventDefault();drop.classList.add('over');});});
 ['dragleave','drop'].forEach(function(n){drop.addEventListener(n,function(e){e.preventDefault();drop.classList.remove('over');});});
-drop.addEventListener('drop',function(e){if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length)takeFiles(e.dataTransfer.files);});
+drop.addEventListener('drop',function(e){if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length)addPending(e.dataTransfer.files);});
 
 /* ---------- 시작 ---------- */
 (async function init(){
   if(DEMO)$('demoBar').hidden=false;
   if(!isMaster()){document.querySelector('.wrap').innerHTML='<div class="empty">이 화면은 마스터 전용입니다.</div>';return;}
+  renderPending();
   await load();
   render();
 })();
