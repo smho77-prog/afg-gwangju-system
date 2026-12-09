@@ -94,6 +94,10 @@ details.imp summary{cursor:pointer;font-weight:600}
 .mbar .btn{color:var(--ink)}.mbar .btn.pri{color:#fff}
 .orig{white-space:pre-wrap;overflow-wrap:anywhere;background:#FBFAF7;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:40vh;overflow:auto}
 .mpick label{flex-direction:row;gap:7px;align-items:flex-start;color:var(--ink);font-weight:500}
+.btn.ntc{background:#FFF1F2;border-color:var(--must);color:var(--must);font-weight:700}
+.dlg textarea{font-weight:400;color:var(--ink)}
+.dlg .chk input{width:auto}
+.nthumbs{display:flex;gap:6px;flex-wrap:wrap}.nthumbs img{height:90px;border-radius:7px;border:1px solid var(--line)}
 .lead input{width:54px;border:1px solid var(--line);border-radius:6px;padding:3px 6px;text-align:center}
 </style>
 </head>
@@ -235,8 +239,9 @@ function SB(){ if(sbc) return sbc; try{ sbc = API ? API.sb() : mockSb(); }catch(
 function user(){ try{ return API ? API.user() : {manager_name:'데모',role:'master'}; }catch(e){ return null; } }
 function isMaster(){ var u=user(); return !!(u && u.role==='master'); }
 function mockSb(){
-  var rows=[], seq=1;
-  function q(){
+  var T={}, seq=1;
+  function q(name){
+    var rows=T[name]||(T[name]=[]);
     var st={op:'select',payload:null,f:[]}, o={};
     o.select=function(){return o;}; o.order=function(){return o;}; o.limit=function(){return o;};
     o.insert=function(p){st.op='insert';st.payload=p;return o;};
@@ -249,7 +254,7 @@ function mockSb(){
       if(st.op==='select') out.data=rows.slice();
       else if(st.op==='insert'){ out.data=st.payload.map(function(p){var r=Object.assign({id:seq++,created_at:new Date().toISOString()},p);rows.push(r);return r;}); }
       else if(st.op==='update'){ rows.forEach(function(r){if(hit(r))Object.assign(r,st.payload);}); out.data=[]; }
-      else if(st.op==='delete'){ rows=rows.filter(function(r){return !hit(r);}); out.data=[]; }
+      else if(st.op==='delete'){ rows=T[name]=rows.filter(function(r){return !hit(r);}); out.data=[]; }
       return Promise.resolve(out).then(res,rej);
     };
     return o;
@@ -391,6 +396,7 @@ async function load(){
     try{var pr=await SB().from(TABLE).select(V2F.join(',')).limit(1); if(pr.error)V2OK=false;}catch(e){V2OK=false;}
   }
   showSetup(loadErr||(V2OK?'':'__V2__'));
+  await loadNotices();
 }
 function stripV2(o){if(V2OK)return o;var c=Object.assign({},o);V2F.forEach(function(k){delete c[k];});return c;}
 async function insertRow(d){
@@ -651,7 +657,7 @@ function card(r,mode){
   if(mode==='inbox'){
     h+='<button class="btn pri sm" type="button" data-act="confirm" data-id="'+r.id+'">확정</button>';
   }else{
-    h+=stepBtns(r);
+    h+=stepBtns(r)+noticeBtns(r);
   }
   h+='<button class="btn sm" type="button" data-act="edit" data-id="'+r.id+'">수정</button><button class="btn sm" type="button" data-act="remove" data-id="'+r.id+'">삭제</button></div></article>';
   return h;
@@ -824,6 +830,129 @@ function closeEdit(){$('ov').hidden=true;$('dlg').innerHTML='';$('dlg').style.wi
 $('ov').addEventListener('mousedown',function(e){if(e.target===$('ov'))closeEdit();});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('ov').hidden)closeEdit();});
 
+/* ---------- 보험사 공지로 보내기 ----------
+   필독이면서 절판·판매중지 또는 상품개정인 확정 자료만. 통합전산 '보험사 공지'(insurer_notices)에 씁니다.
+   새 SQL 없음. 이미 보냈는지는 공지 글 안에 같은 제목이 있는지로 확인합니다. */
+var NT='insurer_notices', NI='insurer_notice_images', NTC_ROWS=null, NT_MAX=8;
+var NT_COLORS=['#0D9488','#16A34A','#7C3AED','#DB2777','#F59E0B','#2563EB','#EA580C','#64748B'];
+function canNotice(r){return !!r.confirmed&&needDirect(r)&&worksOf(r).some(function(w){return w==='절판·판매중지'||w==='상품개정';});}
+async function fetchNotices(){
+  var q=await SB().from(NT).select('*').order('id',{ascending:true});
+  if(q.error)throw q.error;
+  return q.data||[];
+}
+async function loadNotices(){try{NTC_ROWS=await fetchNotices();}catch(e){NTC_ROWS=null;}}
+function plain(html){var d=new DOMParser().parseFromString(String(html||''),'text/html');return (d.body.textContent||'').replace(/\s+/g,'');}
+function hasTitle(n,title){return plain(n.body_html).indexOf(String(title).replace(/\s+/g,''))>=0;}
+function postedIn(r){return (NTC_ROWS||[]).filter(function(n){return (n.kind==='insurer'||n.kind==='stop')&&hasTitle(n,r.title);});}
+function noticeBtns(r){
+  if(!canNotice(r))return '';
+  var p=postedIn(r);
+  return (p.length?'<span class="pill ok">📢 공지에 올림</span>':'')+'<button class="btn sm'+(p.length?'':' ntc')+'" type="button" data-act="notice" data-id="'+r.id+'">'+(p.length?'공지 다시 보내기':'📢 보험사 공지로 보내기')+'</button>';
+}
+function coNorm(v){return String(v||'').replace(/\s+/g,'').replace(/손해보험/g,'손보').replace(/생명보험/g,'생명').replace(/해상화재|해상/g,'화재').toUpperCase();}
+function noticeName(r){
+  var m=String(r.title).match(/\[\s*([^\]]{2,12}?)\s*\]/);
+  var name=(r.company&&r.company!==CO_OTHER)?r.company:(m&&/생명|화재|손보|손해|해상|라이프|보험/.test(m[1])?m[1]:'');
+  var hit=(NTC_ROWS||[]).filter(function(n){return n.kind==='insurer'&&name&&coNorm(n.title)===coNorm(name);})[0];
+  return hit?hit.title:name;
+}
+function shrink(blob){
+  return new Promise(function(res,rej){
+    var url=URL.createObjectURL(blob), im=new Image();
+    im.onload=function(){
+      var k=Math.min(1,1400/Math.max(im.width,im.height)), c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));
+      var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+      URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',0.85));
+    };
+    im.onerror=function(){URL.revokeObjectURL(url);rej(new Error('사진 형식을 읽지 못했습니다'));};
+    im.src=url;
+  });
+}
+function entryHtml(r,name,list,withName){
+  var stop=worksOf(r).indexOf('절판·판매중지')>=0;
+  var h='<div><b><span style="color:#DC2626">['+(stop?'절판':'중요개정')+']</span> '+(withName&&name&&r.title.indexOf(name)<0?esc(name)+' · ':'')+esc(r.title)+'</b></div>';
+  if(r.apply_date)h+='<div><span style="background-color:#FEF08A">적용일 '+fmt(pIso(r.apply_date))+'</span></div>';
+  list.forEach(function(v){h+='<div>· '+esc(v.replace(/^[·•\-\s]+/,''))+'</div>';});
+  return h+'<div><br></div>';
+}
+/* 새 내용은 카드 맨 위에 붙이고 기존 내용은 그대로 둡니다. 저장 직전에 다시 읽습니다 */
+async function postNotice(r,kind,name,list,images){
+  var rows=await fetchNotices(), u=user();
+  var cur=rows.filter(function(n){return kind==='stop'?n.kind==='stop':(n.kind==='insurer'&&coNorm(n.title)===coNorm(name));})[0];
+  var row={body_html:entryHtml(r,name,list,kind==='stop')+(cur&&cur.body_html||''),updated_by:u&&u.manager_name||null,updated_at:new Date().toISOString()};
+  if(kind==='insurer')row.notice_date=iso(today);
+  var id=cur&&cur.id, room=NT_MAX;
+  if(id){var up=await SB().from(NT).update(row).eq('id',id);if(up.error)throw up.error;}
+  else{
+    Object.assign(row,{kind:kind,title:kind==='insurer'?name:null,color:kind==='insurer'?NT_COLORS[rows.filter(function(n){return n.kind==='insurer';}).length%NT_COLORS.length]:null});
+    var ins=await SB().from(NT).insert([row]).select('id');if(ins.error)throw ins.error;
+    id=ins.data&&ins.data[0]&&ins.data[0].id;if(!id)throw new Error('저장된 번호를 받지 못했습니다');
+  }
+  if(!images.length)return {added:0,left:0};
+  var have=await SB().from(NI).select('id,file_name').eq('notice_id',id);if(have.error)throw have.error;
+  var names=(have.data||[]).map(function(x){return x.file_name;});
+  room=Math.max(0,NT_MAX-names.length);
+  var fresh=images.filter(function(m){return names.indexOf(m.name)<0;});
+  var put=fresh.slice(0,room).map(function(m){return {notice_id:id,file_name:m.name,file_data:m.data};});
+  if(put.length){var pi=await SB().from(NI).insert(put);if(pi.error)throw pi.error;}
+  return {added:put.length,left:fresh.length-put.length};
+}
+async function openNotice(id){
+  var r=find(id);if(!r||!canNotice(r))return;
+  try{NTC_ROWS=await fetchNotices();}
+  catch(e){toast('보험사 공지를 불러오지 못했습니다. 보험사 공지 메뉴를 한 번 열어 확인해 주세요.');return;}
+  var stop=worksOf(r).indexOf('절판·판매중지')>=0, posted=postedIn(r);
+  var inIns=posted.some(function(n){return n.kind==='insurer';}), inStop=posted.some(function(n){return n.kind==='stop';});
+  var files=origOf(r).files, imgs=files.filter(function(x){return x.k==='image';}), other=files.length-imgs.length;
+  var names=NTC_ROWS.filter(function(n){return n.kind==='insurer'&&n.title;}).map(function(n){return n.title;});
+  var body=lines(r).filter(function(v){return v.indexOf('(요약 없음)')!==0;});
+  var secret=worksOf(r).indexOf('수수료·시책')>=0;
+  $('dlg').innerHTML='<b>📢 보험사 공지로 보내기</b><div class="hint">팀장님 모두가 보는 화면에 올라갑니다. 기존 공지 내용은 지우지 않고 맨 위에 추가합니다.</div>'+
+    (secret?'<div class="setup">이 자료에는 <b>수수료·시책</b> 분류가 있습니다. 공개해도 되는 내용인지 확인해 주세요.</div>':'')+
+    '<div class="chk"><label><input type="checkbox" id="nIns"'+(inIns?'':' checked')+'> 보험사 카드'+(inIns?' (이미 올림)':'')+'</label>'+
+    '<label><input type="checkbox" id="nStop"'+(stop&&!inStop?' checked':'')+'> 📌 이번달 절판'+(inStop?' (이미 올림)':'')+'</label></div>'+
+    '<label>보험사 이름 (보험사 카드)<input type="text" id="nName" list="nList" value="'+esc(noticeName(r))+'" placeholder="예: 삼성생명"><datalist id="nList">'+names.map(function(n){return '<option value="'+esc(n)+'">';}).join('')+'</datalist></label>'+
+    '<div><div class="hint">제목'+(r.apply_date?' · 적용일 '+fmt(pIso(r.apply_date)):'')+' (바꾸려면 자료의 수정에서)</div><b>'+esc(r.title)+'</b></div>'+
+    '<label>공지에 넣을 내용 (한 줄에 하나)<textarea id="nBody" rows="5">'+esc(body.join('\n'))+'</textarea></label>'+
+    (imgs.length?'<div class="chk"><label><input type="checkbox" id="nImg" checked> 사진 '+imgs.length+'장도 함께 올리기</label></div><div id="nThumbs" class="nthumbs"></div>':'')+
+    (other?'<div class="hint">PDF·엑셀 등 파일 '+other+'개는 보험사 공지에 첨부되지 않습니다(공지는 사진만 가능).</div>':'')+
+    '<div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="nCancel">취소</button><button class="btn pri" type="button" id="nOk">공지에 올리기</button></div>';
+  $('ov').hidden=false;$('nCancel').onclick=closeEdit;
+  imgs.forEach(async function(x){
+    try{var s=await SB().storage.from(BUCKET).createSignedUrl(x.p,600);var box=$('nThumbs');if(box&&s.data)box.insertAdjacentHTML('beforeend','<img alt="'+esc(x.n)+'" src="'+esc(s.data.signedUrl)+'">');}catch(e){}
+  });
+  $('nOk').onclick=async function(){
+    var toIns=$('nIns').checked, toStop=$('nStop').checked, name=$('nName').value.trim();
+    if(!toIns&&!toStop){toast('올릴 곳을 하나 이상 골라 주세요.');return;}
+    if(toIns&&(!name||name===CO_OTHER)){toast('보험사 이름을 적어 주세요.');$('nName').focus();return;}
+    if(((toIns&&inIns)||(toStop&&inStop))&&!confirm('같은 제목이 이미 올라가 있습니다. 한 번 더 올릴까요?'))return;
+    var list=$('nBody').value.split('\n').map(function(v){return v.trim();}).filter(Boolean);
+    var withImg=!!($('nImg')&&$('nImg').checked), ok=$('nOk'), done=[];
+    ok.disabled=true;ok.textContent='올리는 중...';
+    try{
+      var images=[], bad=0;
+      if(withImg){
+        for(var i=0;i<imgs.length;i++){
+          try{var d=await SB().storage.from(BUCKET).download(imgs[i].p);if(d.error||!d.data)throw (d.error||new Error('내려받기 실패'));
+            images.push({name:imgs[i].p.split('/').pop()+'_'+imgs[i].n,data:await shrink(d.data)});}
+          catch(e){bad++;}
+        }
+        if(bad&&!confirm('사진 '+bad+'장을 읽지 못했습니다. 그 사진 없이 올릴까요?')){ok.disabled=false;ok.textContent='공지에 올리기';return;}
+      }
+      var left=0;
+      if(toIns){var a=await postNotice(r,'insurer',name,list,images);done.push(name+' 카드');left+=a.left;}
+      /* 사진은 보험사 카드에 올렸으면 절판 칸에는 중복해서 넣지 않음 */
+      if(toStop){var b=await postNotice(r,'stop',name,list,toIns?[]:images);done.push('이번달 절판');left+=b.left;}
+      closeEdit();toast(done.join(' · ')+'에 올렸습니다.'+(left?' (사진 '+left+'장은 8장 제한으로 빠짐)':''));
+    }catch(e){
+      closeEdit();toast((done.length?done.join(', ')+'에는 올렸고, 나머지는 ':'')+'올리지 못했습니다: '+(e&&e.message||e));
+    }
+    await loadNotices();render();
+  };
+}
+
 /* ---------- 이벤트 ---------- */
 $('tabs').addEventListener('click',function(e){var b=e.target.closest('[data-tab]');if(!b)return;ui.tab=b.getAttribute('data-tab');render();});
 $('view').addEventListener('click',async function(e){
@@ -847,6 +976,7 @@ $('view').addEventListener('click',async function(e){
     else if(act==='undodirect'&&r){await patch(id,{direct_done:false,direct_at:null});render();}
     else if(act==='undo'&&r){await patch(id,{deliver_status:'todo',delivered_at:null});render();}
     else if(act==='preview'&&r){await openPreview(id);}
+    else if(act==='notice'&&r){await openNotice(id);}
     else if(act==='copy'){copyText(monthText(),'복사했습니다.');}
   }catch(err){toast('처리하지 못했습니다: '+(err&&err.message||err));}
 });
