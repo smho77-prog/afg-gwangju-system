@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AFG 목표달성 월드컵 | 디자인 쇼케이스</title>
+<style>
+:root{--navy:#06152d;--navy2:#0b2850;--blue:#43b8ff;--gold:#ffd45d;--ice:#e8f6ff;--line:#78cfff;--panel:#071a34}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#041126;color:#fff;font-family:Pretendard,"Malgun Gothic",Arial,sans-serif}
+body{background:radial-gradient(ellipse at 50% -15%,#244f83 0,#0b2344 40%,#030c1d 82%);padding:22px clamp(14px,2vw,34px) 18px;overflow-x:hidden}
+.page{max-width:1900px;margin:auto;position:relative}
+.page:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.28;background-image:radial-gradient(#d9f5ff 1px,transparent 1.4px);background-size:83px 83px;mask-image:linear-gradient(#000,transparent 85%)}
+header{display:grid;grid-template-columns:minmax(400px,1.2fr) minmax(300px,.8fr);align-items:center;gap:24px;padding:2px 8px 18px;border-bottom:1px solid #5bbcff80}
+.brand{display:flex;align-items:center;gap:18px}.trophy{font-size:clamp(42px,5vw,72px);filter:drop-shadow(0 4px 12px #ffbf3e80)}.brand h1{font-size:clamp(28px,3.5vw,54px);margin:0;letter-spacing:-.055em;font-weight:1000;text-shadow:0 3px 0 #9d681b,0 8px 18px #000}.brand p{font-size:clamp(12px,1.25vw,18px);font-weight:700;font-style:italic;color:#eaf6ff;margin:5px 0 0}.brand p b{color:var(--gold)}
+.meter{border:1px solid #64bfff;border-radius:18px;padding:13px 20px;background:linear-gradient(120deg,#061a36eF,#0e3262eF);box-shadow:0 0 22px #36a9ff40,inset 0 0 20px #45aaff12}.meter-top{display:flex;align-items:center;justify-content:space-between;font-weight:900;font-size:clamp(13px,1.4vw,19px)}.meter-top strong{font-size:clamp(30px,3vw,48px);color:var(--gold);text-shadow:0 0 15px #ffc84780}.bar{height:13px;border:1px solid #9cdcff;border-radius:30px;margin-top:8px;background:#020d21;overflow:hidden;box-shadow:inset 0 2px 6px #000}.bar i{display:block;width:3%;height:100%;border-radius:30px;background:linear-gradient(90deg,#ffe98a,#ffb600);box-shadow:0 0 15px #ffc63e;transition:width .8s}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+.sport{position:relative;min-height:440px;aspect-ratio: .93 / 1;border:2px solid #79ceff;border-radius:17px;overflow:hidden;background:#0b2444;box-shadow:0 0 0 1px #d7f5ff55,0 0 25px #27aaff65,0 18px 40px #0009;isolation:isolate}
+.sport:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(2,12,28,.88) 0%,rgba(2,12,28,.68) 30%,rgba(2,12,28,.08) 72%),linear-gradient(0deg,rgba(2,12,28,.72),transparent 34%,rgba(2,12,28,.18));}
+.photo{position:absolute;inset:0;z-index:-2;background-size:cover;background-position:center;transform:scale(1.025);transition:transform 1.2s ease,filter 1.2s ease;filter:saturate(1.08) contrast(1.04)}.sport:hover .photo{transform:scale(1.09);filter:saturate(1.2) contrast(1.08)}
+.ski .photo{background-image:url('https://www.proxcskiing.com/wp-content/uploads/2025/10/BB241207MB249-1024x683.jpg')}.hockey .photo{background-image:url('https://cdn.lesnumeriques.com/optim/article/17/170949/765046dc-canon-eos-r3-l-hybride-monobloc-affronte-la-vitesse-du-hockey-sur-glace__1200_1200__970-271-2224-1525.jpeg')}.curling .photo{background-image:url('https://www.thegrandslamofcurling.com/static-assets/waf-images/db/d7/cb/4-3/8q2juzkzgV.jpg?v=1.08&w=1024')}
+.topline{position:absolute;top:15px;left:17px;right:17px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.sport-kicker{font-size:10px;letter-spacing:.17em;font-weight:900;color:#bdeaff;text-shadow:0 2px 5px #001}.goal{background:#061a35dd;border:1px solid #b5e7ff;border-radius:9px;padding:8px 11px;font-weight:900;font-size:clamp(12px,1.2vw,16px);box-shadow:0 4px 14px #0007;white-space:nowrap}
+.ranks{position:absolute;left:13px;top:74px;width:min(48%,205px);background:linear-gradient(180deg,#04172de8,#061a35df);border:1px solid #8bd5ff88;border-radius:11px;overflow:hidden;box-shadow:0 8px 25px #0008;backdrop-filter:blur(7px)}
+.rank{height:39px;display:grid;grid-template-columns:27px minmax(0,1fr) auto;gap:5px;align-items:center;padding:0 9px;border-bottom:1px solid #c8edff20;font-size:clamp(11px,.95vw,14px);font-weight:800}.rank:last-child{border:0}.rank:nth-child(1){color:#ffe27a}.rank:nth-child(2){color:#eaf4ff}.rank:nth-child(3){color:#ffbd73}.medal{font-size:16px;text-align:center}.rate{font-size:clamp(12px,1vw,15px);font-weight:1000;color:#ffe27a}.name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sport-bottom{position:absolute;left:0;right:0;bottom:0;min-height:67px;display:flex;align-items:center;gap:12px;padding:10px 18px;background:linear-gradient(90deg,#062b5cF5,#07559beF 75%,#07315cF5);border-top:1px solid #a9e4ff;box-shadow:0 -7px 25px #001a3b80}.sport-icon{font-size:35px;filter:drop-shadow(0 3px 3px #001)}.sport-bottom strong{font-size:clamp(20px,2vw,30px);font-style:italic;letter-spacing:-.04em;text-shadow:0 2px 4px #001}.chevrons{margin-left:auto;color:#9de0ff;font-size:28px;letter-spacing:-9px;font-weight:1000;padding-right:13px}
+footer{margin-top:17px;padding:17px 10px 10px;text-align:center;border-top:1px solid #5bbcff70;background:linear-gradient(180deg,#0b2b51aa,#06152d00)}footer strong{font-size:clamp(18px,2.2vw,32px);font-style:italic;text-shadow:0 3px 8px #000}footer strong em{color:var(--gold);font-style:normal}.footnote{font-size:10px;color:#8db8d7;margin-top:8px}
+.badge{display:inline-flex;align-items:center;gap:6px;border:1px solid #6ac5ff;border-radius:30px;padding:5px 10px;font-size:10px;font-weight:900;color:#bfeaff;margin:0 0 10px;background:#04172bcc}
+@media(max-width:1050px){header{grid-template-columns:1fr}.brand{justify-content:center}.meter{max-width:650px;width:100%;margin:auto}.cards{gap:9px}.sport{min-height:360px}.ranks{width:56%;left:8px;top:65px}.rank{height:34px;padding:0 5px}.sport-bottom{min-height:56px;padding:8px}.sport-icon{font-size:27px}}
+@media(max-width:700px){body{padding:12px}.brand{gap:10px}.trophy{font-size:38px}.brand h1{font-size:27px}.brand p{font-size:11px}.cards{grid-template-columns:1fr;gap:14px}.sport{aspect-ratio:1.25/1;min-height:340px}.ranks{width:45%;top:65px}.rank{height:35px;font-size:12px}.sport-bottom strong{font-size:25px}}
+</style>
+</head>
+<body><div class="page">
+<header>
+ <div class="brand"><div class="trophy">🏆</div><div><h1>AFG 목표달성 레이스</h1><p>함께 달리는 우리가, <b>더 높은 목표</b>를 만듭니다!</p></div></div>
+ <div class="meter"><div class="meter-top"><span>12월 센터 전체 달성률</span><strong id="overall">3%</strong></div><div class="bar"><i id="overallBar"></i></div></div>
+</header>
+<div class="cards">
+ <article class="sport ski"><div class="photo"></div><div class="topline"><span class="sport-kicker">WINTER WORLD CUP · NORDIC</span><span class="goal">목표 1,000만원</span></div><div class="ranks" data-event="ski"></div><div class="sport-bottom"><span class="sport-icon">🎿</span><strong>크로스컨트리</strong><span class="chevrons">❯❯❯</span></div></article>
+ <article class="sport hockey"><div class="photo"></div><div class="topline"><span class="sport-kicker">WINTER WORLD CUP · HOCKEY</span><span class="goal">목표 1,000만원</span></div><div class="ranks" data-event="hockey"></div><div class="sport-bottom"><span class="sport-icon">🏒</span><strong>아이스하키</strong><span class="chevrons">❯❯❯</span></div></article>
+ <article class="sport curling"><div class="photo"></div><div class="topline"><span class="sport-kicker">WINTER WORLD CUP · CURLING</span><span class="goal">목표 1,000만원</span></div><div class="ranks" data-event="curling"></div><div class="sport-bottom"><span class="sport-icon">🥌</span><strong>컬링</strong><span class="chevrons">❯❯❯</span></div></article>
+</div>
+<footer><strong>당신의 도전이 <em>AFG</em>의 새로운 역사를 만듭니다!</strong><div class="footnote">DESIGN SHOWCASE · SAMPLE PERFORMANCE DATA · NOT CONNECTED TO LIVE CONTRACTS</div></footer>
+</div>
+<script>
+const people=[['안지혜',16],['윤혜원',14],['안세현',5],['배해영',2],['임채주',0],['김라희',0],['이지은',0]];
+const medals=['🥇','🥈','🥉','4','5','6','7'];
+document.querySelectorAll('.ranks').forEach(el=>{el.innerHTML=people.map((p,i)=>'<div class="rank"><span class="medal">'+medals[i]+'</span><span class="name">'+p[0]+'</span><strong class="rate">'+p[1]+'%</strong></div>').join('');});
+</script>
+</body></html>
