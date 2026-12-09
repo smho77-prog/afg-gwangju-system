@@ -831,19 +831,26 @@ $('ov').addEventListener('mousedown',function(e){if(e.target===$('ov'))closeEdit
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('ov').hidden)closeEdit();});
 
 /* ---------- 보험사 공지로 보내기 ----------
-   필독이면서 절판·판매중지 또는 상품개정인 확정 자료만. 통합전산 '보험사 공지'(insurer_notices)에 씁니다.
+   확정한 필독 자료만. 통합전산 '보험사 공지'(insurer_notices)에 씁니다.
    새 SQL 없음. 이미 보냈는지는 공지 글 안에 같은 제목이 있는지로 확인합니다. */
 var NT='insurer_notices', NI='insurer_notice_images', NTC_ROWS=null, NT_MAX=8;
 var NT_COLORS=['#0D9488','#16A34A','#7C3AED','#DB2777','#F59E0B','#2563EB','#EA580C','#64748B'];
-function canNotice(r){return !!r.confirmed&&needDirect(r)&&worksOf(r).some(function(w){return w==='절판·판매중지'||w==='상품개정';});}
+function canNotice(r){return !!r.confirmed&&needDirect(r);}
+function tagOf(r){var w=worksOf(r);return w.indexOf('절판·판매중지')>=0?'절판':(w.indexOf('상품개정')>=0?'중요개정':'필독');}
 async function fetchNotices(){
   var q=await SB().from(NT).select('*').order('id',{ascending:true});
   if(q.error)throw q.error;
   return q.data||[];
 }
 async function loadNotices(){try{NTC_ROWS=await fetchNotices();}catch(e){NTC_ROWS=null;}}
-function plain(html){var d=new DOMParser().parseFromString(String(html||''),'text/html');return (d.body.textContent||'').replace(/\s+/g,'');}
-function hasTitle(n,title){return plain(n.body_html).indexOf(String(title).replace(/\s+/g,''))>=0;}
+/* 공지의 굵은 제목 줄이 이 자료 제목과 똑같을 때만 '올림' (제목이 짧아도 다른 공지와 헷갈리지 않게) */
+function hasTitle(n,title){
+  var d=new DOMParser().parseFromString(String(n.body_html||''),'text/html'), T=String(title).replace(/\s+/g,'');
+  return Array.prototype.some.call(d.querySelectorAll('b,strong'),function(b){
+    var t=(b.textContent||'').replace(/\s+/g,'').replace(/^\[(절판|중요개정|필독)\]/,''), k=t.length-T.length;
+    return t===T||(k>0&&k<=14&&t.slice(k-1)==='·'+T);
+  });
+}
 function postedIn(r){return (NTC_ROWS||[]).filter(function(n){return (n.kind==='insurer'||n.kind==='stop')&&hasTitle(n,r.title);});}
 function noticeBtns(r){
   if(!canNotice(r))return '';
@@ -871,8 +878,7 @@ function shrink(blob){
   });
 }
 function entryHtml(r,name,list,withName){
-  var stop=worksOf(r).indexOf('절판·판매중지')>=0;
-  var h='<div><b><span style="color:#DC2626">['+(stop?'절판':'중요개정')+']</span> '+(withName&&name&&r.title.indexOf(name)<0?esc(name)+' · ':'')+esc(r.title)+'</b></div>';
+  var h='<div><b><span style="color:#DC2626">['+tagOf(r)+']</span> '+(withName&&name&&r.title.indexOf(name)<0?esc(name)+' · ':'')+esc(r.title)+'</b></div>';
   if(r.apply_date)h+='<div><span style="background-color:#FEF08A">적용일 '+fmt(pIso(r.apply_date))+'</span></div>';
   list.forEach(function(v){h+='<div>· '+esc(v.replace(/^[·•\-\s]+/,''))+'</div>';});
   return h+'<div><br></div>';
