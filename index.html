@@ -868,6 +868,7 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
       <button class="tabbtn" data-tab="dailylog" onclick="switchTab('dailylog')">📝 일일영업일지</button>
       <button class="tabbtn" data-tab="board" onclick="switchTab('board')">📋 보험사별 변동사항</button>
       <button class="tabbtn" data-tab="notice" onclick="switchTab('notice')">📢 보험사 공지</button>
+      <button class="tabbtn" data-tab="deadline" onclick="switchTab('deadline')">⏰ 마감현황</button>
     </div>
   </div>
   <div class="sg" data-group="manage">
@@ -1579,6 +1580,132 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
 </div>
 
 <!-- ===== 이슈/마감일정 ===== -->
+<div class="panel" id="panel-deadline">
+<style>
+#panel-deadline .dln-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
+#panel-deadline .dln-h1{font-size:20px;margin:0;color:var(--ink);}
+#panel-deadline .dln-upd{font-size:12px;color:var(--muted);margin-left:auto;}
+#panel-deadline .dln-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;}
+#panel-deadline .dln-chips{display:flex;gap:6px;flex-wrap:wrap;}
+#panel-deadline .dln-chip{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:13px;cursor:pointer;color:var(--ink);}
+#panel-deadline .dln-chip.on{background:#0F1B3D;color:#fff;border-color:#0F1B3D;font-weight:700;}
+#panel-deadline .dln-chip small{opacity:.7;margin-left:4px;}
+#panel-deadline .dln-sp{flex:1;}
+#panel-deadline .dln-meta{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;}
+#panel-deadline .dln-mt{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+#panel-deadline .dln-mt b{font-size:15px;}
+#panel-deadline .dln-mt .d{font-size:12.5px;color:var(--muted);}
+#panel-deadline .dln-lg{margin-top:8px;font-size:12.5px;}
+#panel-deadline .dln-lg summary{cursor:pointer;color:#92400E;font-weight:700;}
+#panel-deadline .dln-lg div{padding:3px 0 0 6px;}
+#panel-deadline .dln-lg i{font-style:normal;color:var(--muted);margin-right:6px;}
+#panel-deadline .dln-tabs{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap;}
+#panel-deadline .dln-tab{background:#EFEDE6;border:none;border-radius:8px;padding:8px 14px;font-size:13.5px;cursor:pointer;color:var(--ink);}
+#panel-deadline .dln-tab.on{background:#4F46E5;color:#fff;font-weight:700;}
+#panel-deadline .dln-sc{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:10px;}
+#panel-deadline .dln-empty{padding:30px;text-align:center;color:var(--muted);font-size:14px;}
+/* 마감표 (보통 화면과 전체화면이 같은 모양: 글자 크기는 부모 font-size 기준 em) */
+#panel-deadline table.dln-t{border-collapse:collapse;width:100%;table-layout:auto;font-size:1em;line-height:1.28;text-align:center;}
+#panel-deadline table.dln-t th,#panel-deadline table.dln-t td{border:1px solid #7C879B;padding:.38em .45em;vertical-align:middle;word-break:keep-all;overflow-wrap:anywhere;}
+#panel-deadline table.dln-t th.hd{background:#17294F;color:#fff;font-weight:700;}
+#panel-deadline table.dln-t th.hd small{font-weight:500;opacity:.85;}
+#panel-deadline table.dln-t th.red{background:#E11D1D;}
+#panel-deadline table.dln-t th.gy{background:#8A8F98;}
+#panel-deadline table.dln-t th.gy2{background:#A7ABB2;color:#fff;}
+#panel-deadline table.dln-t td.nm{background:#C9DAF0;font-weight:700;}
+#panel-deadline table.dln-t td.nm .sub{font-weight:500;font-size:.82em;color:#334155;}
+#panel-deadline table.dln-t td.c-uw,#panel-deadline table.dln-t td.c-f{color:#D40000;font-weight:800;}
+#panel-deadline table.dln-t td.c-qn,#panel-deadline table.dln-t td.c-e{color:#1D3FD8;font-weight:800;}
+#panel-deadline table.dln-t td.c-qb{color:#C026D3;font-weight:800;}
+#panel-deadline table.dln-t td.c-rc{background:#FDDDBF;color:#D40000;font-weight:800;}
+#panel-deadline table.dln-t td.c-w{font-weight:700;}
+#panel-deadline table.dln-t td.gy{background:#B5B9C0;color:#1F2937;}
+#panel-deadline table.dln-t td.note{text-align:left;font-size:.82em;font-weight:500;color:#111827;}
+#panel-deadline table.dln-t td.hl,#panel-deadline table.dln-t td.nm.hl{background:#FEF08A !important;box-shadow:inset 0 0 0 2px #EAB308;}
+#panel-deadline table.dln-t td.ed,#panel-deadline table.dln-t th.ed{width:1%;white-space:nowrap;background:#fff;}
+#panel-deadline .dln-eb{background:#EFEDE6;border:none;border-radius:6px;cursor:pointer;padding:3px 7px;font-size:13px;}
+/* 올린 표 이미지 */
+#panel-deadline .dln-drop{border:2px dashed #B8B2A0;border-radius:12px;padding:14px;margin-bottom:10px;background:var(--card);font-size:13px;color:var(--muted);text-align:center;}
+#panel-deadline .dln-drop.over{background:#EEF2FF;border-color:#4F46E5;}
+#panel-deadline .dln-imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;}
+#panel-deadline .dln-imc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;}
+#panel-deadline .dln-imc img{width:100%;border-radius:8px;cursor:zoom-in;display:block;min-height:60px;background:#F1F5F9;}
+#panel-deadline .dln-imh{display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:12.5px;}
+#panel-deadline .dln-kind{background:#E0E7FF;color:#3730A3;border-radius:999px;padding:2px 9px;font-weight:700;font-size:12px;}
+/* 입력 창 */
+.dln-ov{display:none;position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:1500;align-items:flex-start;justify-content:center;overflow:auto;padding:4vh 12px;}
+.dln-md{background:#fff;border-radius:14px;max-width:760px;width:100%;padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,.3);}
+.dln-md h3{margin:0 0 12px;font-size:16px;}
+.dln-g{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:8px;}
+.dln-g.g3{grid-template-columns:repeat(3,1fr);}
+.dln-g.g2{grid-template-columns:repeat(2,1fr);}
+.dln-fld.w2{grid-column:span 2;}
+.dln-fld.w4{grid-column:1/-1;}
+.dln-fld label{display:block;font-size:12px;font-weight:700;color:#475569;margin-bottom:3px;}
+.dln-in{width:100%;box-sizing:border-box;border:1px solid #CBD5E1;border-radius:8px;padding:8px 9px;font-size:14px;font-family:inherit;}
+.dln-in.ta{min-height:38px;resize:vertical;}
+.dln-sec{font-size:12.5px;font-weight:800;color:#0F1B3D;margin:10px 0 6px;padding-top:8px;border-top:1px solid #E5E7EB;}
+.dln-ft{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
+.dln-ft .sp{flex:1;}
+.dln-hint{font-size:12px;color:#64748B;line-height:1.5;}
+@media (max-width:700px){.dln-g{grid-template-columns:repeat(2,1fr);}.dln-g.g3{grid-template-columns:repeat(2,1fr);}#panel-deadline .dln-imgs{grid-template-columns:1fr;}}
+/* 전체화면 (사무실 모니터용) */
+#panel-deadline .dln-fsbar,#dln_show{display:none;}
+#panel-deadline:fullscreen{background:var(--paper);overflow:hidden;padding:0;margin:0;}
+#panel-deadline:fullscreen > :not(#dln_show):not(.dln-fsbar):not(style){display:none !important;}
+#panel-deadline:fullscreen #dln_show{display:flex;flex-direction:column;width:100vw;height:100vh;}
+#panel-deadline:fullscreen .dln-fsbar{display:flex;gap:6px;position:fixed;bottom:1vh;left:50%;transform:translateX(-50%);z-index:1400;opacity:.25;transition:opacity .2s;}
+#panel-deadline:fullscreen .dln-fsbar:hover{opacity:1;}
+#panel-deadline:fullscreen .dln-fsbar button{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 11px;font-size:13px;cursor:pointer;color:var(--ink);white-space:nowrap;}
+#dln_show .dsh-top{flex:none;background:#0F1B3D;color:#fff;display:flex;align-items:center;gap:1.4vw;padding:1.2vh 2.5vw;}
+#dln_show .dsh-t{font-size:4.4vh;font-weight:800;line-height:1.2;}
+#dln_show .dsh-tag{font-size:3.4vh;font-weight:800;background:#4F46E5;border-radius:1.2vh;padding:.4vh 1.2vw;white-space:nowrap;}
+#dln_show .dsh-tag.lf{background:#0E7490;}
+#dln_show .dsh-tag.img{background:#64748B;}
+#dln_show .dsh-d{margin-left:auto;font-size:3vh;font-weight:700;background:#FEF08A;color:#0F172A;border-radius:1.2vh;padding:.5vh 1.2vw;white-space:nowrap;}
+#dln_show .dsh-chg{flex:none;background:#FEF9C3;color:#713F12;font-size:2.3vh;font-weight:700;padding:.6vh 2.5vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#dln_show .dsh-main{flex:1;min-height:0;padding:1.6vh 1.6vw 0;display:flex;flex-direction:column;}
+#dln_show .dsh-fit{flex:1;min-height:0;overflow:hidden;background:#fff;border-radius:1.2vh;}
+#dln_show .dsh-tw{width:100%;}
+#dln_show .dsh-img{flex:1;min-height:0;background:#fff;border-radius:1.2vh;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:3vh;}
+#dln_show .dsh-img img{max-width:100%;max-height:100%;object-fit:contain;}
+#dln_show .dsh-foot{flex:none;height:5vh;display:flex;align-items:center;gap:.8vw;padding:0 2.5vw;font-size:2.2vh;font-weight:700;color:#64748B;}
+#dln_show .dsh-dot{width:1.5vh;height:1.5vh;border-radius:2vh;background:#CBC5B4;}
+#dln_show .dsh-dot.on{width:5vh;background:#0F1B3D;}
+#dln_show .dsh-note{margin-left:auto;}
+#dln_show .dsh-empty{margin:auto;font-size:4vh;font-weight:700;color:#64748B;}
+</style>
+  <div class="dln-head">
+    <h1 class="dln-h1">⏰ 마감현황</h1>
+    <div class="dln-upd" id="dln_upd"></div>
+  </div>
+
+  <div id="dln_setupBox" class="card" style="display:none;border-color:var(--amber);background:var(--amber-bg);">
+    <div style="font-weight:700;margin-bottom:6px;">⚠ 마감현황용 테이블을 불러오지 못했습니다</div>
+    <div id="dln_setupMsg" style="font-size:12.5px;margin-bottom:8px;"></div>
+    <div style="font-size:12.5px;margin-bottom:6px;">아래 SQL을 Supabase SQL Editor에 붙여넣어 <b>먼저 실행</b>한 뒤 새로고침 해주세요. (처음 한 번만)</div>
+    <pre id="dln_sqlText" style="white-space:pre-wrap;font-size:11.5px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:260px;overflow:auto;margin:0 0 8px;"></pre>
+    <button class="secondary small" onclick="dlnCopySql()">SQL 복사</button>
+  </div>
+
+  <div class="dln-bar">
+    <div class="dln-chips" id="dln_chips"></div>
+    <span class="dln-sp"></span>
+    <button class="act small" id="dln_addBtn" style="display:none;" onclick="dlnEditBoard(0)">＋ 새 마감표</button>
+    <button class="secondary small" onclick="dlnFullscreen()" title="사무실 모니터에 띄울 때 (Esc로 나오기)">📺 전체화면으로 보기</button>
+  </div>
+  <div class="dln-fsbar"><button onclick="dlnShowGo(-1)">◀ 이전</button><button onclick="dlnTogglePause()" id="dln_pauseBtn">⏸ 멈춤</button><button onclick="dlnShowGo(1)">다음 ▶</button><button onclick="dlnFsExit()">✕ 나가기 (Esc)</button></div>
+
+  <div id="dln_show"></div>
+
+  <div id="dln_meta"></div>
+  <div class="dln-tabs" id="dln_tabs"></div>
+  <div id="dln_body"><div class="dln-empty">불러오는 중...</div></div>
+
+  <div class="dln-ov" id="dln_ov" onclick="if(event.target===this)dlnCloseModal()"><div class="dln-md" id="dln_md"></div></div>
+  <div class="dln-ov" id="dln_lb" style="z-index:1600;align-items:center;" onclick="this.style.display='none'"><img id="dln_lbImg" style="max-width:96vw;max-height:92vh;border-radius:10px;background:#fff;"></div>
+</div>
+
 <div class="panel" id="panel-issues">
   <div class="card">
     <div class="sub">절판·제도개편·마감일정 등을 날짜에 등록하면 아래 달력에서 색상으로 확인할 수 있어요.</div>
@@ -2824,6 +2951,7 @@ function switchTab(name) {
   if (name === 'dailylog') dlOpen();
   if (name === 'reserve') { try { loadReservations().catch(function(){}); } catch (e) {} } /* 다른 화면에서 바뀐 예약 반영 */
   if (name === 'notice') ntcOpenTab();
+  dlnSync(name);
 }
 
 /* ============================================================
@@ -11697,6 +11825,629 @@ function togglePracticeLog(){
   }
 }
 
+</script>
+<script id="deadline_board">
+/* ===== ⏰ 마감현황 (panel-deadline, 접두어 dln) =====
+   · 마감표 1건 = deadline_boards 한 줄 (제목·기준일·마감일 표시·주말 안내 + 보험사별 입력 data)
+   · 손해보험 / 생명보험 표는 회사별 입력 창으로 고친다 (마스터만). 고칠 때마다 바뀐 칸이 change_log에 남고 3일 동안 노란색으로 보인다
+   · 표 사진·캡처는 deadline_images 에 올린다 (마스터만, 긴 변 2600px JPEG 글자 데이터)
+   · 전체화면: 손보 → 생보 → 올린 이미지 순으로 한 장씩 자동 넘김 (Claude API 호출 없음) */
+const DLN_SQL = `create table if not exists deadline_boards (
+  id bigint generated always as identity primary key,
+  title text not null,
+  base_date date,
+  deadline_label text,
+  nl_weekend text,
+  lf_weekend text,
+  data jsonb not null default '{"nl":[],"lf":[]}'::jsonb,
+  change_log jsonb not null default '[]'::jsonb,
+  is_public boolean not null default true,
+  updated_by text,
+  updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+create table if not exists deadline_images (
+  id bigint generated always as identity primary key,
+  board_id bigint not null references deadline_boards(id) on delete cascade,
+  kind text not null default 'etc',
+  file_name text,
+  file_data text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists deadline_images_bid_idx on deadline_images (board_id);
+
+grant select, insert, update, delete on deadline_boards, deadline_images to anon, authenticated;`;
+
+const DLN_NL = [['uw','U/W 마감'],['qn','QA 신규'],['qb','QA 보완'],['rc','수납마감'],['wu','토 U/W'],['wn','토 QA 신규'],['wb','토 QA 보완'],['note','비고']];
+const DLN_LF = [['f2f','대면'],['e1','전자청약·모바일 ①'],['e2','전자청약·모바일 ②'],['rc','수납마감'],['wk','주말'],['note','비고']];
+const DLN_NL_NAMES = ['메리츠','KB손보','흥국화재','DB손보','현대해상','삼성화재','한화손보','롯데손보','농협손보','라이나손보','하나손보'];
+const DLN_LF_NAMES = ['흥국생명','한화생명','동양생명','미래에셋','라이나생명','신한라이프','KDB','삼성생명','ABL생명','KB라이프','처브라이프','메트라이프','교보생명','농협생명'];
+const DLN_KIND = { nl: '손해보험', lf: '생명보험', etc: '기타' };
+const DLN_SLIDE_SEC = 20;
+
+/* 11월 마감일정 캡처(2026.11.27)를 옮겨 적은 시작용 표 — 맞는지 확인하고 고쳐 쓰세요 */
+const DLN_SEED = (function () {
+  const nl = (n, s, uw, qn, qb, rc, wu, wn, wb, note) => ({ n, s, uw, qn, qb, rc, wu, wn, wb, note });
+  const lf = (n, f2f, e1, e2, rc, wk, note) => ({ n, f2f, e1, e2, rc, wk, note });
+  return {
+    title: '2026. 11월 신계약 보험사별 마감일정', base_date: '2026-11-27', deadline_label: '11/30일(월) 마감',
+    nl_weekend: '11/28(토) 심사일정\n당직 FM : 근무 無\n근무시간 : 근무 無', lf_weekend: '주말심사일정\n심사無',
+    nl: [
+      nl('메리츠','','17:00','17:30','18:00','19:00','심사無','요청/최종 14:59까지','','마지막주 토요일만 QA심사 (11-3)'),
+      nl('KB손보','','17:30','20:00','20:30','21:00','심사無','심사無','심사無',''),
+      nl('흥국화재','오토QA 24시간','18:30','19:00','19:00','18:00','심사無','QA 오토심사만 진행','',''),
+      nl('DB손보','','17:30','18:50','19:20','18:30','심사無','심사無','심사無','* 계피상이 후출금건\n보험사 이미지심사진행※\n18시 마감'),
+      nl('현대해상','','17:00','19:00','19:00','19:00','심사無','10:00','16:30','※ 토요일 (첫째주 토요일 및 공휴일인 토요일은 휴무, 나머지 토요일은 근무함)\n1. QA접수마감 : 10시 ~ 16시 30분\n2. QA검수 시간 : 17시까지 검수\n(검수완료 되지 않아도 종료 후 퇴근)'),
+      nl('삼성화재','','18:00','16:30','17:30','18:30','심사無','심사無','심사無',''),
+      nl('한화손보','문서서명계약','15:00','15:00','16:20','18:15','심사無','심사無','심사無','- 청약서 발행, 휴대폰 전자서명 요청 : 30(금) 17:30\n- 수납, 휴대폰 전자서명 고객수납 : 30(금) 18:15\n▶태블릿PC/휴대폰 전자서명은 18:15 이전까지 전자서명이 완료되어야 수납\n★휴대폰 전자서명 요청도 17:30분까지'),
+      nl('한화손보','녹취계약','16:00','16:00','17:00','18:15','심사無','심사無','심사無',''),
+      nl('롯데손보','','18:00','고령 17:30\n고령 외 18:00','18:30','18:30','진행X','심사無','심사無',''),
+      nl('농협손보','','18:00','18:00','17:30','19:00','심사無','심사無','심사無','*모바일청약-부담보계약건 17시 30분 까지 팩스 발송\n청약서 17시 30분까지'),
+      nl('라이나손보','대면','17:30','','','18:00','','','','전자서명 ~23:00')
+    ],
+    lf: [
+      lf('흥국생명','-','전수녹취\nQA 19:00\n언더 19:00','미러링\nQA 18:00\n언더 19:00','19:00','','* 미러링 청약건만\n주말 출금O'),
+      lf('한화생명','17:30','18:00','','18:00','',''),
+      lf('동양생명','17:30','21:00','','18:00','','11/30 전자서명 21:00\n모든상품 30일까지 출금가능'),
+      lf('미래에셋','17:50','17:50','','17:50','',''),
+      lf('라이나생명','18:00 (23:00)','23:00','','18:00 (23:00)','','11/30 전자서명 23:00 까지\n(모바일진행건만 직접출금)'),
+      lf('신한라이프','선심 18:00','23:00','','17:30','','말일 청약서 1시간 이내 발행 건 출금X'),
+      lf('KDB','17:30','21:00','','18:00','',''),
+      lf('삼성생명','16:30','23:00','','17:50','','지류청약 16:30마감\n초회 가상계좌 : 16:00 이전 맥스 도착 건'),
+      lf('ABL생명','19:00','19:00','','19:00','',''),
+      lf('KB라이프','17:20','23:00','','18:00','','옴니전자청약 우리은행 외 휴일 가능'),
+      lf('처브라이프','17:00','18:00','','18:00','','신계약스캔마감'),
+      lf('메트라이프','19:00','22:00','','19:00','','')
+    ]
+  };
+})();
+
+let dlnBoards = [], dlnImgs = [], dlnLoadError = '', dlnSel = null, dlnSub = 'nl', dlnEd = null, dlnImgData = {}, dlnDiff = false;
+try { dlnDiff = localStorage.getItem('afg_dln_diff') === '1'; } catch (e) {}
+
+function dlnCanEdit() { return !!(currentUser && currentUser.role === 'master'); }
+function dlnUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function dlnT(s) { return escapeHtml(s == null ? '' : String(s)).replace(/\n/g, '<br>'); }
+function dlnCopySql() {
+  try { navigator.clipboard.writeText(DLN_SQL).then(() => alert('SQL을 복사했습니다.'), () => alert('복사에 실패했습니다. 직접 선택해서 복사해주세요.')); }
+  catch (e) { alert('복사에 실패했습니다. 직접 선택해서 복사해주세요.'); }
+}
+function dlnStamp(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const h = d.getHours(), ap = h < 12 ? '오전' : '오후', h12 = h % 12 === 0 ? 12 : h % 12;
+  return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + ap + ' ' + h12 + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function dlnMD(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function dlnBaseMD(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? (+m[2]) + '/' + (+m[3]) : ''; }
+function dlnNormBoard(b) {
+  const d = (b.data && typeof b.data === 'object') ? b.data : {};
+  b.data = { nl: Array.isArray(d.nl) ? d.nl : [], lf: Array.isArray(d.lf) ? d.lf : [] };
+  b.change_log = Array.isArray(b.change_log) ? b.change_log : [];
+  return b;
+}
+function dlnCmpBoard(a, b) { return (b.base_date || '').localeCompare(a.base_date || '') || (b.id - a.id); }
+function dlnBoard() { return dlnBoards.find(x => x.id === dlnSel) || null; }
+function dlnPrev(b) { const i = dlnBoards.indexOf(b); return i >= 0 ? (dlnBoards[i + 1] || null) : null; }
+
+/* ---------- 불러오기 ---------- */
+async function dlnLoad() {
+  dlnLoadError = '';
+  try {
+    if (!sb) throw new Error('DB 연결이 아직 준비되지 않았습니다.');
+    const r1 = await sb.from('deadline_boards').select('*'); if (r1.error) throw r1.error;
+    const r2 = await sb.from('deadline_images').select('id,board_id,kind,file_name,created_at').order('id', { ascending: true }); if (r2.error) throw r2.error;
+    let list = (r1.data || []).map(dlnNormBoard);
+    if (!dlnCanEdit()) list = list.filter(x => x.is_public !== false);
+    list.sort(dlnCmpBoard);
+    dlnBoards = list; dlnImgs = r2.data || [];
+  } catch (e) {
+    dlnLoadError = (e && e.message) ? e.message : String(e);
+    dlnBoards = []; dlnImgs = [];
+  }
+}
+async function dlnFetchBoard(id) {
+  const r = await sb.from('deadline_boards').select('*').eq('id', id).single();
+  if (r.error) throw r.error;
+  return dlnNormBoard(r.data);
+}
+async function dlnOpenTab() {
+  document.getElementById('dln_addBtn').style.display = dlnCanEdit() ? '' : 'none';
+  await dlnLoad();
+  const box = document.getElementById('dln_setupBox');
+  if (dlnLoadError) {
+    box.style.display = '';
+    document.getElementById('dln_setupMsg').textContent = '오류 내용: ' + dlnLoadError;
+    document.getElementById('dln_sqlText').textContent = DLN_SQL;
+  } else box.style.display = 'none';
+  if (!dlnBoards.some(x => x.id === dlnSel)) dlnSel = dlnBoards.length ? dlnBoards[0].id : null;
+  dlnRender();
+}
+function dlnSync(name) {
+  if (name === 'deadline') dlnOpenTab();
+  else if (dlnShowing()) dlnFsExit();
+}
+
+/* ---------- 화면 ---------- */
+function dlnRender() {
+  const b = dlnBoard();
+  document.getElementById('dln_upd').textContent = b && b.updated_at ? '🕐 마지막 업데이트 · ' + dlnStamp(b.updated_at) : '';
+  dlnRenderChips(); dlnRenderMeta(); dlnRenderTabs(); dlnRenderBody();
+}
+function dlnPick(id) { dlnSel = id; dlnRender(); }
+function dlnSetSub(s) { dlnSub = s; dlnRenderTabs(); dlnRenderBody(); }
+function dlnToggleDiff(on) { dlnDiff = !!on; try { localStorage.setItem('afg_dln_diff', on ? '1' : '0'); } catch (e) {} dlnRenderBody(); }
+
+function dlnRenderChips() {
+  const el = document.getElementById('dln_chips');
+  if (!dlnBoards.length) { el.innerHTML = ''; return; }
+  el.innerHTML = dlnBoards.map(b => `<button class="dln-chip${b.id === dlnSel ? ' on' : ''}" onclick="dlnPick(${b.id})">${b.is_public === false ? '🔒 ' : ''}${escapeHtml(b.title)}${b.base_date ? '<small>' + dlnBaseMD(b.base_date) + ' 기준</small>' : ''}</button>`).join('');
+}
+function dlnRenderMeta() {
+  const el = document.getElementById('dln_meta'), b = dlnBoard();
+  if (!b) { el.innerHTML = ''; return; }
+  const edit = dlnCanEdit(), prev = dlnPrev(b);
+  const recent = (b.change_log || []).slice().reverse().slice(0, 8);
+  const hasNew = recent.some(c => Date.now() - new Date(c.t).getTime() < 3 * 864e5);
+  el.innerHTML = `<div class="dln-meta">
+    <div class="dln-mt"><b>${escapeHtml(b.title)}</b><span class="d">${b.deadline_label ? escapeHtml(b.deadline_label) + ' · ' : ''}${b.base_date ? dlnBaseMD(b.base_date) + ' 기준' : ''}${b.updated_by ? ' · ' + escapeHtml(b.updated_by) + ' 수정' : ''}</span>
+      <span style="flex:1"></span>
+      ${prev ? `<label style="font-size:12.5px;cursor:pointer;"><input type="checkbox" ${dlnDiff ? 'checked' : ''} onchange="dlnToggleDiff(this.checked)"> 앞 마감표와 다른 칸 노랗게</label>` : ''}
+      ${edit ? `<button class="secondary small" onclick="dlnEditBoard(${b.id})">✏️ 마감표 정보 수정</button>` : ''}
+    </div>
+    ${recent.length ? `<details class="dln-lg" ${hasNew ? 'open' : ''}><summary>🔔 최근 변경 ${recent.length}건 (바뀐 칸은 3일 동안 노랗게 보여요)</summary>${recent.map(c => `<div><i>${dlnMD(c.t)}</i>${escapeHtml(c.x)}</div>`).join('')}</details>` : ''}
+  </div>`;
+}
+function dlnRenderTabs() {
+  const el = document.getElementById('dln_tabs'), b = dlnBoard();
+  if (!b) { el.innerHTML = ''; return; }
+  const ni = dlnImgs.filter(i => i.board_id === b.id).length;
+  const t = (k, label) => `<button class="dln-tab${dlnSub === k ? ' on' : ''}" onclick="dlnSetSub('${k}')">${label}</button>`;
+  el.innerHTML = t('nl', '🏢 손해보험 (' + b.data.nl.length + ')') + t('lf', '🏛 생명보험 (' + b.data.lf.length + ')') + t('img', '🖼 올린 표 이미지 (' + ni + ')')
+    + (dlnCanEdit() && dlnSub !== 'img' ? `<span style="flex:1"></span><button class="act small" onclick="dlnEditRow('${dlnSub}','')">＋ 보험사 추가</button>` : '');
+}
+function dlnRenderBody() {
+  const el = document.getElementById('dln_body'), b = dlnBoard();
+  if (!b) {
+    el.innerHTML = `<div class="dln-empty">${dlnLoadError ? '위 안내의 SQL을 먼저 실행해주세요.' : '등록된 마감표가 없습니다.' + (dlnCanEdit() ? '<br>위의 <b>＋ 새 마감표</b> 버튼으로 시작하세요.' : '')}</div>`;
+    return;
+  }
+  if (dlnSub === 'img') { dlnRenderImgs(b); return; }
+  const ctx = dlnCtx(b), edit = dlnCanEdit();
+  const rows = b.data[dlnSub] || [];
+  el.innerHTML = rows.length
+    ? `<div class="dln-sc" style="font-size:13px;">${dlnSub === 'nl' ? dlnNlTable(b, ctx, edit) : dlnLfTable(b, ctx, edit)}</div>`
+    : `<div class="dln-empty">${DLN_KIND[dlnSub]} 칸이 비어 있습니다.${edit ? '<br>위의 <b>＋ 보험사 추가</b>로 회사별로 입력하거나, 표 이미지 탭에 캡처를 올려주세요.' : ''}</div>`;
+}
+
+/* ---------- 표 그리기 (보통 화면·전체화면 공용) ---------- */
+function dlnCtx(b) {
+  const prev = dlnDiff ? dlnPrev(b) : null;
+  if (!prev) return { prev: null };
+  const m = {};
+  ['nl', 'lf'].forEach(k => { m[k] = {}; (prev.data[k] || []).forEach(r => { m[k][(r.n || '') + '|' + (r.s || '')] = r; }); });
+  return { prev: m };
+}
+function dlnHl(ctx, kind, r, f) {
+  if (r.ch && r.ch[f] && Date.now() - new Date(r.ch[f]).getTime() < 3 * 864e5) return true;
+  if (ctx.prev) {
+    const p = ctx.prev[kind][(r.n || '') + '|' + (r.s || '')];
+    if (!p) return f === 'n';
+    if (f !== 'n' && f !== 's' && String(p[f] || '') !== String(r[f] || '')) return true;
+  }
+  return false;
+}
+function dlnGray(v) { return !v || /無|진행\s*[Xx]/.test(v); }
+function dlnNlTable(b, ctx, edit) {
+  const rcDate = (b.deadline_label || '').replace(/\s*마감\s*$/, '');
+  let h = `<table class="dln-t nl"><thead>
+<tr><th rowspan="3" class="hd">보험사</th><th colspan="3" class="hd red">${dlnT(b.deadline_label || '마감')}</th><th rowspan="3" class="hd">수납마감<br><small>${dlnT(rcDate)}</small></th><th colspan="3" class="hd gy">${dlnT(b.nl_weekend || '주말 심사일정')}</th><th rowspan="3" class="hd">비고</th>${edit ? '<th rowspan="3" class="hd ed"></th>' : ''}</tr>
+<tr><th rowspan="2" class="hd">U/W심사마감</th><th colspan="2" class="hd">QA마감</th><th rowspan="2" class="hd gy2">U/W<br>심사마감</th><th colspan="2" class="hd gy2">QA마감</th></tr>
+<tr><th class="hd">신규요청</th><th class="hd">보완요청</th><th class="hd gy2">신규요청</th><th class="hd gy2">보완요청</th></tr></thead><tbody>`;
+  (b.data.nl || []).forEach(r => {
+    const hl = f => dlnHl(ctx, 'nl', r, f) ? ' hl' : '';
+    const wn = (!r.wb && r.wn)
+      ? `<td colspan="2" class="c-w${dlnGray(r.wn) ? ' gy' : ''}${hl('wn')}">${dlnT(r.wn)}</td>`
+      : `<td class="c-w${dlnGray(r.wn) ? ' gy' : ''}${hl('wn')}">${dlnT(r.wn)}</td><td class="c-w${dlnGray(r.wb) ? ' gy' : ''}${hl('wb')}">${dlnT(r.wb)}</td>`;
+    h += `<tr><td class="nm${hl('n') || hl('s')}"><b>${dlnT(r.n)}</b>${r.s ? '<div class="sub">' + dlnT(r.s) + '</div>' : ''}</td>
+<td class="c-uw${hl('uw')}">${dlnT(r.uw)}</td><td class="c-qn${hl('qn')}">${dlnT(r.qn)}</td><td class="c-qb${hl('qb')}">${dlnT(r.qb)}</td>
+<td class="c-rc${hl('rc')}">${dlnT(r.rc)}</td>
+<td class="c-w${dlnGray(r.wu) ? ' gy' : ''}${hl('wu')}">${dlnT(r.wu)}</td>${wn}
+<td class="note${hl('note')}">${dlnT(r.note)}</td>${edit ? `<td class="ed"><button class="dln-eb" title="수정" onclick="dlnEditRow('nl','${r.id}')">✏️</button></td>` : ''}</tr>`;
+  });
+  return h + '</tbody></table>';
+}
+function dlnLfTable(b, ctx, edit) {
+  const rcDate = (b.deadline_label || '').replace(/\s*마감\s*$/, '');
+  let h = `<table class="dln-t lf"><thead>
+<tr><th rowspan="2" class="hd">보험사</th><th colspan="3" class="hd red">${dlnT(b.deadline_label || '마감')}</th><th rowspan="2" class="hd">수납마감<br><small>${dlnT(rcDate)}</small></th><th rowspan="2" class="hd gy">${dlnT(b.lf_weekend || '주말 심사일정')}</th><th rowspan="2" class="hd">비고</th>${edit ? '<th rowspan="2" class="hd ed"></th>' : ''}</tr>
+<tr><th class="hd">대면</th><th colspan="2" class="hd">전자청약/모바일</th></tr></thead><tbody>`;
+  (b.data.lf || []).forEach(r => {
+    const hl = f => dlnHl(ctx, 'lf', r, f) ? ' hl' : '';
+    const e = (!r.e2 && r.e1)
+      ? `<td colspan="2" class="c-e${hl('e1')}">${dlnT(r.e1)}</td>`
+      : `<td class="c-e${hl('e1')}">${dlnT(r.e1)}</td><td class="c-e${hl('e2')}">${dlnT(r.e2)}</td>`;
+    h += `<tr><td class="nm${hl('n')}"><b>${dlnT(r.n)}</b></td>
+<td class="c-f${hl('f2f')}">${dlnT(r.f2f)}</td>${e}
+<td class="c-rc${hl('rc')}">${dlnT(r.rc)}</td>
+<td class="c-w gy${hl('wk')}">${dlnT(r.wk)}</td>
+<td class="note${hl('note')}">${dlnT(r.note)}</td>${edit ? `<td class="ed"><button class="dln-eb" title="수정" onclick="dlnEditRow('lf','${r.id}')">✏️</button></td>` : ''}</tr>`;
+  });
+  return h + '</tbody></table>';
+}
+
+/* ---------- 창(모달) ---------- */
+function dlnShowModal(html) { document.getElementById('dln_md').innerHTML = html; document.getElementById('dln_ov').style.display = 'flex'; }
+function dlnCloseModal() { document.getElementById('dln_ov').style.display = 'none'; document.getElementById('dln_md').innerHTML = ''; dlnEd = null; }
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const lb = document.getElementById('dln_lb');
+  if (lb && lb.style.display === 'flex') lb.style.display = 'none';
+  else if (document.getElementById('dln_ov') && document.getElementById('dln_ov').style.display === 'flex') dlnCloseModal();
+});
+function dlnFld(k, label, val, o) {
+  o = o || {}; const id = 'dlnf_' + k, cls = 'dln-fld' + (o.w ? ' ' + o.w : '');
+  if (o.area) return `<div class="${cls}"><label>${label}</label><textarea id="${id}" rows="${o.rows || 3}" class="dln-in">${escapeHtml(val || '')}</textarea></div>`;
+  if (o.ta) return `<div class="${cls}"><label>${label}</label><textarea id="${id}" rows="${Math.max(1, String(val || '').split('\n').length)}" class="dln-in ta" placeholder="${escapeHtml(o.ph || '')}">${escapeHtml(val || '')}</textarea></div>`;
+  return `<div class="${cls}"><label>${label}</label><input id="${id}" class="dln-in" value="${escapeHtml(val || '')}"${o.list ? ' list="' + o.list + '"' : ''} placeholder="${escapeHtml(o.ph || '')}"></div>`;
+}
+function dlnFillNo() { ['wu', 'wn', 'wb'].forEach(k => { const el = document.getElementById('dlnf_' + k); if (el) el.value = '심사無'; }); }
+
+/* ---------- 회사별 입력 ---------- */
+async function dlnEditRow(kind, id) {
+  const b = dlnBoard(); if (!b || !dlnCanEdit()) return;
+  const row = id ? (b.data[kind] || []).find(x => x.id === id) : null;
+  if (id && !row) { alert('이미 지워졌거나 바뀐 항목입니다. 화면을 새로 고칩니다.'); await dlnOpenTab(); return; }
+  dlnEd = { kind, id: id || '', boardId: b.id };
+  const r = row || {}, nl = kind === 'nl';
+  const names = (nl ? DLN_NL_NAMES : DLN_LF_NAMES).map(n => `<option value="${escapeHtml(n)}">`).join('');
+  let h = `<h3>${row ? '✏️ ' + escapeHtml(r.n || '') + ' 수정' : '＋ ' + DLN_KIND[kind] + ' 보험사 추가'}</h3>
+<datalist id="dln_names">${names}</datalist><datalist id="dln_wk"><option value="심사無"><option value="진행X"></datalist>
+<div class="dln-g g2">${dlnFld('n', '보험사 *', r.n, { list: 'dln_names', ph: '예: KB손보' })}${nl ? dlnFld('s', '구분 (선택)', r.s, { ph: '예: 문서서명계약 · 대면' }) : ''}</div>`;
+  if (nl) {
+    h += `<div class="dln-sec">평일 마감 (시간은 17:30 처럼 · 줄바꿈은 Enter)</div>
+<div class="dln-g">${dlnFld('uw', 'U/W 심사마감', r.uw, { ta: 1 })}${dlnFld('qn', 'QA 신규요청', r.qn, { ta: 1 })}${dlnFld('qb', 'QA 보완요청', r.qb, { ta: 1 })}${dlnFld('rc', '수납마감', r.rc, { ta: 1 })}</div>
+<div class="dln-sec">토요일(주말) <button class="secondary small" type="button" onclick="dlnFillNo()">모두 심사無</button></div>
+<div class="dln-g g3">${dlnFld('wu', 'U/W 심사', r.wu, { list: 'dln_wk' })}${dlnFld('wn', 'QA 신규', r.wn, { list: 'dln_wk' })}${dlnFld('wb', 'QA 보완', r.wb, { list: 'dln_wk' })}</div>
+<div class="dln-hint">QA 신규·보완이 같은 내용이면 신규 칸에만 적고 보완 칸은 비워두면 한 칸으로 합쳐 보여줘요.</div>`;
+  } else {
+    h += `<div class="dln-sec">평일 마감</div>
+<div class="dln-g">${dlnFld('f2f', '대면', r.f2f, { ta: 1 })}${dlnFld('e1', '전자청약·모바일 ①', r.e1, { ta: 1 })}${dlnFld('e2', '전자청약·모바일 ②', r.e2, { ta: 1 })}${dlnFld('rc', '수납마감', r.rc, { ta: 1 })}</div>
+<div class="dln-g g2">${dlnFld('wk', '주말 (필요할 때만)', r.wk, {})}</div>
+<div class="dln-hint">②는 ①과 다른 방식(예: 미러링)이 있을 때만 적으세요. 비우면 ①이 두 칸으로 보여요.</div>`;
+  }
+  h += `<div class="dln-sec">비고</div><div class="dln-g"><div class="dln-fld w4"><label>비고 (여러 줄 가능)</label><textarea id="dlnf_note" rows="4" class="dln-in">${escapeHtml(r.note || '')}</textarea></div></div>
+<div class="dln-ft"><button class="act" id="dln_saveBtn" onclick="dlnSaveRow()">저장</button><button class="secondary" onclick="dlnCloseModal()">취소</button><span class="sp"></span>
+${row ? `<button class="secondary small" onclick="dlnMoveRow(-1)">▲ 위로</button><button class="secondary small" onclick="dlnMoveRow(1)">▼ 아래로</button><button class="secondary small" style="color:#B91C1C;" onclick="dlnDeleteRow()">🗑 삭제</button>` : ''}</div>`;
+  dlnShowModal(h);
+}
+function dlnLogText(nm, k, label, o, n) {
+  if (k === 'note') return nm + ' 비고 변경';
+  const f = s => (s === '' || s == null) ? '(없음)' : String(s).replace(/\n/g, ' / ');
+  return nm + ' ' + label + ' ' + f(o) + ' → ' + f(n);
+}
+async function dlnWriteBoard(cur, log, extra) {
+  const now = new Date().toISOString();
+  const by = currentUser ? currentUser.manager_name : '';
+  const upd = Object.assign({ data: cur.data, updated_by: by, updated_at: now }, extra || {});
+  if (log && log.length) upd.change_log = (cur.change_log || []).concat(log.map(x => ({ t: now, by: by, x: x }))).slice(-80);
+  const r = await sb.from('deadline_boards').update(upd).eq('id', cur.id);
+  if (r.error) throw r.error;
+}
+async function dlnSaveRow() {
+  const e = dlnEd; if (!e) return;
+  const fields = e.kind === 'nl' ? DLN_NL : DLN_LF;
+  const val = {};
+  ['n', 's'].concat(fields.map(f => f[0])).forEach(k => { const el = document.getElementById('dlnf_' + k); val[k] = el ? el.value.replace(/\s+$/, '').replace(/^\s+/, '') : ''; });
+  if (!val.n) { alert('보험사 이름을 입력해주세요.'); return; }
+  const btn = document.getElementById('dln_saveBtn'); if (btn) { btn.disabled = true; btn.textContent = '저장 중...'; }
+  try {
+    const cur = await dlnFetchBoard(e.boardId);
+    const list = cur.data[e.kind];
+    const now = new Date().toISOString(), log = [];
+    let row = e.id ? list.find(x => x.id === e.id) : null;
+    if (e.id && !row) throw new Error('다른 곳에서 이미 지워진 항목입니다.');
+    if (row) {
+      const nm = (row.n || '') + (row.s ? '(' + row.s + ')' : '');
+      row.ch = row.ch || {};
+      [['n', '보험사 이름'], ['s', '구분']].concat(fields).forEach(p => {
+        const o = String(row[p[0]] == null ? '' : row[p[0]]), n = val[p[0]] == null ? '' : val[p[0]];
+        if (o !== n) { row[p[0]] = n; row.ch[p[0]] = now; log.push(dlnLogText(nm, p[0], p[1], o, n)); }
+      });
+    } else {
+      row = Object.assign({ id: dlnUid(), ch: {} }, val);
+      Object.keys(val).forEach(k => { if (val[k]) row.ch[k] = now; });
+      list.push(row);
+      log.push((val.n + (val.s ? '(' + val.s + ')' : '')) + ' 추가');
+    }
+    Object.keys(row.ch || {}).forEach(k => { if (Date.now() - new Date(row.ch[k]).getTime() > 14 * 864e5) delete row.ch[k]; });
+    if (e.id && !log.length) { dlnCloseModal(); return; }
+    await dlnWriteBoard(cur, log);
+    dlnCloseModal(); await dlnLoad(); dlnRender();
+  } catch (err) {
+    alert('저장하지 못했습니다: ' + ((err && err.message) ? err.message : err));
+    if (btn) { btn.disabled = false; btn.textContent = '저장'; }
+  }
+}
+async function dlnDeleteRow() {
+  const e = dlnEd; if (!e || !e.id) return;
+  if (!confirm('이 보험사 줄을 삭제할까요?')) return;
+  try {
+    const cur = await dlnFetchBoard(e.boardId);
+    const list = cur.data[e.kind], i = list.findIndex(x => x.id === e.id);
+    if (i < 0) { dlnCloseModal(); await dlnLoad(); dlnRender(); return; }
+    const r = list[i]; list.splice(i, 1);
+    await dlnWriteBoard(cur, [(r.n + (r.s ? '(' + r.s + ')' : '')) + ' 삭제']);
+    dlnCloseModal(); await dlnLoad(); dlnRender();
+  } catch (err) { alert('삭제하지 못했습니다: ' + ((err && err.message) ? err.message : err)); }
+}
+async function dlnMoveRow(d) {
+  const e = dlnEd; if (!e || !e.id) return;
+  try {
+    const cur = await dlnFetchBoard(e.boardId);
+    const list = cur.data[e.kind], i = list.findIndex(x => x.id === e.id), j = i + d;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    const t = list[i]; list[i] = list[j]; list[j] = t;
+    await dlnWriteBoard(cur, null);
+    await dlnLoad(); dlnRender();
+  } catch (err) { alert('순서를 바꾸지 못했습니다: ' + ((err && err.message) ? err.message : err)); }
+}
+
+/* ---------- 마감표(기간) 만들기·수정 ---------- */
+function dlnEditBoard(id) {
+  if (!dlnCanEdit()) return;
+  const b = id ? dlnBoards.find(x => x.id === id) : null;
+  if (id && !b) return;
+  dlnEd = { board: id || 0 };
+  const r = b || {};
+  const prev = dlnBoards[0];
+  let h = `<h3>${b ? '✏️ 마감표 정보 수정' : '＋ 새 마감표 만들기'}</h3>
+<div class="dln-g g2">${dlnFld('title', '제목 *', r.title, { ph: '예: 2026. 12월 신계약 보험사별 마감일정', w: 'w2' })}
+${dlnFld('base_date', '기준 날짜', r.base_date, {})}${dlnFld('deadline_label', '마감일 표시', r.deadline_label, { ph: '예: 12/31(목) 마감' })}</div>
+<div class="dln-g g2">${dlnFld('nl_weekend', '손해보험 주말 안내 (표 머리글)', r.nl_weekend, { area: 1, rows: 3, ph: '예: 1/2(토) 심사일정\n당직 FM : 근무 無' })}${dlnFld('lf_weekend', '생명보험 주말 안내 (표 머리글)', r.lf_weekend, { area: 1, rows: 3, ph: '예: 주말심사일정\n심사無' })}</div>
+<label style="font-size:13px;cursor:pointer;display:block;margin:6px 0;"><input type="checkbox" id="dlnf_pub" ${r.is_public === false ? '' : 'checked'}> 팀장님들에게 보여주기 (끄면 마스터만 보여요)</label>`;
+  if (!b) {
+    h += `<div class="dln-sec">시작 방법</div>
+<label style="display:block;font-size:13px;margin:4px 0;"><input type="radio" name="dln_src" value="empty"${prev ? '' : ' checked'}> 비어 있는 표로 시작</label>
+${prev ? `<label style="display:block;font-size:13px;margin:4px 0;"><input type="radio" name="dln_src" value="copy" checked> 가장 최근 마감표(<b>${escapeHtml(prev.title)}</b>) 내용 복사 — 바뀐 것만 고치면 돼요</label>` : ''}
+<label style="display:block;font-size:13px;margin:4px 0;"><input type="radio" name="dln_src" value="seed"> 11월 마감일정 캡처 내용으로 시작 <span class="dln-hint">(캡처를 옮겨 적은 것이라 맞는지 확인해 주세요)</span></label>`;
+  }
+  h += `<div class="dln-ft"><button class="act" id="dln_saveBtn" onclick="dlnSaveBoard()">${b ? '저장' : '만들기'}</button><button class="secondary" onclick="dlnCloseModal()">취소</button><span class="sp"></span>
+${b ? `<button class="secondary small" style="color:#B91C1C;" onclick="dlnDeleteBoard()">🗑 이 마감표 삭제</button>` : ''}</div>`;
+  dlnShowModal(h);
+  if (!b) {
+    const set = (k, v) => { const el = document.getElementById('dlnf_' + k); if (el && !el.value) el.value = v || ''; };
+    document.querySelectorAll('input[name="dln_src"]').forEach(x => x.onchange = () => {
+      if (x.value === 'seed') { set('title', DLN_SEED.title); set('base_date', DLN_SEED.base_date); set('deadline_label', DLN_SEED.deadline_label); set('nl_weekend', DLN_SEED.nl_weekend); set('lf_weekend', DLN_SEED.lf_weekend); }
+      else if (x.value === 'copy' && prev) { set('nl_weekend', prev.nl_weekend); set('lf_weekend', prev.lf_weekend); }
+    });
+    const c = document.querySelector('input[name="dln_src"]:checked'); if (c && c.onchange) c.onchange();
+  }
+}
+function dlnFreshRows(list) { return (list || []).map(r => { const n = JSON.parse(JSON.stringify(r)); n.id = dlnUid(); n.ch = {}; return n; }); }
+async function dlnSaveBoard() {
+  const g = k => { const el = document.getElementById('dlnf_' + k); return el ? el.value.trim() : ''; };
+  const title = g('title');
+  if (!title) { alert('제목을 입력해주세요.'); return; }
+  const btn = document.getElementById('dln_saveBtn'); if (btn) { btn.disabled = true; }
+  const by = currentUser ? currentUser.manager_name : '', now = new Date().toISOString();
+  const head = { title, base_date: g('base_date') || null, deadline_label: g('deadline_label'), nl_weekend: g('nl_weekend'), lf_weekend: g('lf_weekend'), is_public: !!document.getElementById('dlnf_pub').checked };
+  try {
+    const id = dlnEd && dlnEd.board;
+    if (id) {
+      const cur = await dlnFetchBoard(id), log = [];
+      if ((cur.deadline_label || '') !== head.deadline_label) log.push('마감일 표시 ' + (cur.deadline_label || '(없음)') + ' → ' + (head.deadline_label || '(없음)'));
+      if ((cur.nl_weekend || '') !== head.nl_weekend || (cur.lf_weekend || '') !== head.lf_weekend) log.push('주말 안내 변경');
+      await dlnWriteBoard(cur, log, head);
+    } else {
+      const src = (document.querySelector('input[name="dln_src"]:checked') || {}).value || 'empty';
+      let data = { nl: [], lf: [] };
+      if (src === 'copy' && dlnBoards[0]) data = { nl: dlnFreshRows(dlnBoards[0].data.nl), lf: dlnFreshRows(dlnBoards[0].data.lf) };
+      else if (src === 'seed') data = { nl: dlnFreshRows(DLN_SEED.nl), lf: dlnFreshRows(DLN_SEED.lf) };
+      const row = Object.assign({}, head, { data, change_log: [], updated_by: by, updated_at: now });
+      const r = await sb.from('deadline_boards').insert([row]).select('id').single();
+      if (r.error) throw r.error;
+      dlnSel = r.data.id;
+    }
+    dlnCloseModal(); await dlnLoad(); if (!dlnBoards.some(x => x.id === dlnSel)) dlnSel = dlnBoards.length ? dlnBoards[0].id : null; dlnRender();
+  } catch (err) {
+    alert('저장하지 못했습니다: ' + ((err && err.message) ? err.message : err));
+    if (btn) btn.disabled = false;
+  }
+}
+async function dlnDeleteBoard() {
+  const id = dlnEd && dlnEd.board; if (!id) return;
+  if (!confirm('이 마감표를 통째로 삭제할까요? (올려둔 표 이미지도 함께 지워지고 되돌릴 수 없어요)')) return;
+  try {
+    const r = await sb.from('deadline_boards').delete().eq('id', id); if (r.error) throw r.error;
+    dlnCloseModal(); dlnSel = null; await dlnOpenTab();
+  } catch (err) { alert('삭제하지 못했습니다: ' + ((err && err.message) ? err.message : err)); }
+}
+
+/* ---------- 올린 표 이미지 ---------- */
+function dlnRenderImgs(b) {
+  const el = document.getElementById('dln_body'), edit = dlnCanEdit();
+  const list = dlnImgs.filter(i => i.board_id === b.id);
+  let h = '';
+  if (edit) {
+    h += `<div class="dln-drop" id="dln_drop" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="dlnDrop(event)">
+      <div style="margin-bottom:8px;"><b>표 사진·캡처 올리기</b> — 파일을 끌어다 놓거나, 캡처한 뒤 이 화면에서 <b>Ctrl+V</b> 하세요</div>
+      <select id="dln_kind" class="dln-in" style="width:auto;display:inline-block;"><option value="nl">손해보험 표</option><option value="lf">생명보험 표</option><option value="etc">기타</option></select>
+      <input type="file" id="dln_file" accept="image/*" multiple style="font-size:13px;width:auto;display:inline-block;border:none;background:none;padding:0;" onchange="dlnUploadFiles(this.files);this.value='';">
+      <div class="dln-hint" style="margin-top:6px;">글자가 작은 표라서 크게 저장해요(긴 변 2600px). 올린 이미지는 📺 전체화면에도 한 장씩 나옵니다.</div></div>`;
+  }
+  h += list.length ? `<div class="dln-imgs">${list.map(i => `<div class="dln-imc"><div class="dln-imh"><span class="dln-kind">${DLN_KIND[i.kind] || '기타'}</span><span style="color:var(--muted);">${escapeHtml(i.file_name || '')} · ${dlnMD(i.created_at)}</span><span style="flex:1"></span>${edit ? `<button class="secondary small" style="color:#B91C1C;" onclick="dlnDelImg(${i.id})">🗑 삭제</button>` : ''}</div><img data-iid="${i.id}" alt="" onclick="dlnZoom(this)"></div>`).join('')}</div>`
+    : `<div class="dln-empty">올린 표 이미지가 없습니다.${edit ? '' : ''}</div>`;
+  el.innerHTML = h;
+  list.forEach(i => dlnImgSrc(i.id).then(src => { const t = el.querySelector('img[data-iid="' + i.id + '"]'); if (t && src) t.src = src; }));
+}
+async function dlnImgSrc(id) {
+  if (dlnImgData[id]) return dlnImgData[id];
+  try {
+    const r = await sb.from('deadline_images').select('file_data').eq('id', id).single();
+    if (r.error) throw r.error;
+    if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(r.data.file_data || '')) { dlnImgData[id] = r.data.file_data; return dlnImgData[id]; }
+  } catch (e) {}
+  return '';
+}
+function dlnZoom(el) { if (!el.src) return; document.getElementById('dln_lbImg').src = el.src; document.getElementById('dln_lb').style.display = 'flex'; }
+function dlnResize(file, max) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onerror = () => rej(new Error('파일을 읽지 못했습니다.'));
+    fr.onload = () => {
+      const im = new Image();
+      im.onerror = () => rej(new Error('이미지 형식을 읽지 못했습니다. (png·jpg 권장)'));
+      im.onload = () => {
+        const sc = Math.min(1, max / Math.max(im.width, im.height));
+        const w = Math.max(1, Math.round(im.width * sc)), h = Math.max(1, Math.round(im.height * sc));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
+        res(c.toDataURL('image/jpeg', 0.9));
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+async function dlnUploadFiles(files) {
+  const b = dlnBoard(); if (!b || !dlnCanEdit() || !files || !files.length) return;
+  const kEl = document.getElementById('dln_kind'), kind = kEl ? kEl.value : 'etc';
+  const drop = document.getElementById('dln_drop'); if (drop) drop.style.opacity = '.5';
+  let ok = 0; const bad = [];
+  for (const f of Array.from(files)) {
+    if (!/^image\//.test(f.type)) { bad.push(f.name + ' (이미지 아님)'); continue; }
+    try {
+      const data = await dlnResize(f, 2600);
+      const r = await sb.from('deadline_images').insert([{ board_id: b.id, kind, file_name: f.name || '붙여넣은 이미지', file_data: data }]);
+      if (r.error) throw r.error;
+      ok++;
+    } catch (e) { bad.push((f.name || '이미지') + ': ' + ((e && e.message) ? e.message : e)); }
+  }
+  if (ok) {
+    try {
+      const cur = await dlnFetchBoard(b.id);
+      await dlnWriteBoard(cur, [DLN_KIND[kind] + ' 표 이미지 ' + ok + '장 올림']);
+    } catch (e) {}
+  }
+  await dlnLoad(); dlnRender();
+  if (bad.length) alert('올리지 못한 파일이 있습니다:\n' + bad.join('\n'));
+}
+function dlnDrop(e) { e.preventDefault(); e.currentTarget.classList.remove('over'); dlnUploadFiles(e.dataTransfer && e.dataTransfer.files); }
+document.addEventListener('paste', e => {
+  const p = document.getElementById('panel-deadline');
+  if (!p || !p.classList.contains('active') || dlnSub !== 'img' || !dlnCanEdit() || !dlnBoard()) return;
+  const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'file') return;
+  const files = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(f => /^image\//.test(f.type));
+  if (files.length) { e.preventDefault(); dlnUploadFiles(files); }
+});
+async function dlnDelImg(id) {
+  if (!confirm('이 이미지를 삭제할까요?')) return;
+  try {
+    const r = await sb.from('deadline_images').delete().eq('id', id); if (r.error) throw r.error;
+    delete dlnImgData[id]; await dlnLoad(); dlnRender();
+  } catch (e) { alert('삭제하지 못했습니다: ' + ((e && e.message) ? e.message : e)); }
+}
+
+/* ---------- 전체화면 (사무실 모니터용) ----------
+   손보 표 → 생보 표 → 올린 이미지 순서로 한 장씩 20초마다 넘어간다. ← → 넘기기, 스페이스 멈춤.
+   표는 화면에 꽉 차게 글자 크기를 자동으로 맞추고, 1분마다 새로 읽어 마스터가 고친 내용이 반영된다. */
+let dlnFsTimer = null, dlnShowTimer = null, dlnSlides = [], dlnSlideAt = 0, dlnPaused = false, dlnShowToken = 0, dlnShowSig = '';
+function dlnFsEl() { return document.getElementById('panel-deadline'); }
+function dlnShowing() { return document.fullscreenElement === dlnFsEl(); }
+function dlnFullscreen() {
+  if (!dlnBoard()) { alert('먼저 마감표를 등록해주세요.'); return; }
+  const el = dlnFsEl(), f = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!f) { alert('이 브라우저는 전체화면을 지원하지 않습니다. 크롬을 사용해주세요.'); return; }
+  const r = f.call(el); if (r && r.catch) r.catch(() => alert('전체화면을 열지 못했습니다.'));
+}
+function dlnFsExit() { if (document.fullscreenElement) document.exitFullscreen(); }
+function dlnBuildSlides() {
+  const b = dlnBoard(); if (!b) return [];
+  const s = [];
+  if ((b.data.nl || []).length) s.push({ key: 'nl', type: 'nl' });
+  if ((b.data.lf || []).length) s.push({ key: 'lf', type: 'lf' });
+  dlnImgs.filter(i => i.board_id === b.id).forEach(i => s.push({ key: 'img' + i.id, type: 'img', id: i.id, kind: i.kind }));
+  return s;
+}
+function dlnFit(fit) {
+  const tw = fit.firstElementChild; if (!tw) return;
+  let fs = Math.max(10, Math.min(window.innerHeight * 0.04, window.innerWidth / 46)), n = 0;
+  tw.style.fontSize = fs + 'px';
+  while (n < 90 && fs > 7 && (tw.scrollHeight > fit.clientHeight + 1 || tw.scrollWidth > fit.clientWidth + 1)) { fs -= 0.6; tw.style.fontSize = fs + 'px'; n++; }
+}
+async function dlnShowDraw() {
+  const el = document.getElementById('dln_show'), b = dlnBoard(); if (!el) return;
+  const token = ++dlnShowToken;
+  if (!b || !dlnSlides.length) { el.innerHTML = '<div class="dsh-empty">표시할 마감표가 없습니다</div>'; return; }
+  if (dlnSlideAt >= dlnSlides.length) dlnSlideAt = 0;
+  const s = dlnSlides[dlnSlideAt];
+  const tag = s.type === 'nl' ? '<span class="dsh-tag">손해보험</span>' : s.type === 'lf' ? '<span class="dsh-tag lf">생명보험</span>' : '<span class="dsh-tag img">' + (DLN_KIND[s.kind] || '기타') + ' 표</span>';
+  const recent = (b.change_log || []).filter(c => Date.now() - new Date(c.t).getTime() < 7 * 864e5).slice(-3).reverse();
+  const chg = recent.length ? '<div class="dsh-chg">🔔 최근 변경 · ' + recent.map(c => dlnMD(c.t) + ' ' + escapeHtml(c.x)).join('  |  ') + '</div>' : '';
+  let main;
+  if (s.type === 'img') {
+    const src = await dlnImgSrc(s.id);
+    if (token !== dlnShowToken) return;
+    main = '<div class="dsh-img">' + (src ? '<img src="' + src + '" alt="">' : '이미지를 불러오지 못했습니다') + '</div>';
+  } else {
+    const ctx = dlnCtx(b);
+    main = '<div class="dsh-fit"><div class="dsh-tw">' + (s.type === 'nl' ? dlnNlTable(b, ctx, false) : dlnLfTable(b, ctx, false)) + '</div></div>';
+  }
+  const dots = dlnSlides.map((x, i) => '<span class="dsh-dot' + (i === dlnSlideAt ? ' on' : '') + '"></span>').join('');
+  el.innerHTML = '<div class="dsh-top"><div class="dsh-t">⏰ ' + escapeHtml(b.title) + '</div>' + tag + (b.base_date ? '<div class="dsh-d">' + dlnBaseMD(b.base_date) + ' 기준</div>' : '') + '</div>' + chg
+    + '<div class="dsh-main">' + main + '</div>'
+    + '<div class="dsh-foot">' + dots + '<span class="dsh-note">' + (dlnSlideAt + 1) + ' / ' + dlnSlides.length + (dlnPaused ? ' · 멈춤' : '') + (b.updated_at ? ' · 업데이트 ' + dlnStamp(b.updated_at) : '') + '</span></div>';
+  if (s.type !== 'img') { const fit = el.querySelector('.dsh-fit'); if (fit) dlnFit(fit); }
+  const pb = document.getElementById('dln_pauseBtn'); if (pb) pb.textContent = dlnPaused ? '▶ 계속' : '⏸ 멈춤';
+}
+function dlnShowArm() {
+  if (dlnShowTimer) { clearInterval(dlnShowTimer); dlnShowTimer = null; }
+  if (!dlnPaused && dlnSlides.length > 1) dlnShowTimer = setInterval(() => dlnShowGo(1, true), DLN_SLIDE_SEC * 1000);
+}
+function dlnShowGo(d, auto) {
+  if (!dlnShowing() || !dlnSlides.length) return;
+  dlnSlideAt = (dlnSlideAt + d + dlnSlides.length) % dlnSlides.length;
+  dlnShowDraw(); if (!auto) dlnShowArm();
+}
+function dlnTogglePause() { dlnPaused = !dlnPaused; dlnShowDraw(); dlnShowArm(); }
+async function dlnShowRefresh(force) {
+  const b = dlnBoard();
+  const sig = JSON.stringify([dlnLoadError, b && [b.id, b.updated_at], dlnImgs.map(i => i.id), dlnDiff]);
+  if (!force && sig === dlnShowSig) return;
+  dlnShowSig = sig;
+  const key = dlnSlides[dlnSlideAt] && dlnSlides[dlnSlideAt].key;
+  dlnSlides = dlnBuildSlides();
+  const at = dlnSlides.findIndex(x => x.key === key);
+  dlnSlideAt = at >= 0 ? at : 0;
+  dlnShowDraw();
+}
+function dlnFsStop() {
+  if (dlnFsTimer) { clearInterval(dlnFsTimer); dlnFsTimer = null; }
+  if (dlnShowTimer) { clearInterval(dlnShowTimer); dlnShowTimer = null; }
+}
+function dlnFsChange() {
+  const on = dlnShowing();
+  dlnFsStop();
+  if (!on) { const s = document.getElementById('dln_show'); if (s) s.innerHTML = ''; dlnShowToken++; return; }
+  dlnCloseModal(); dlnPaused = false; dlnSlideAt = 0; dlnSlides = []; dlnShowSig = '';
+  setTimeout(() => { if (dlnShowing()) { dlnShowRefresh(true); dlnShowArm(); } }, 150);
+  dlnFsTimer = setInterval(async () => {
+    const keep = dlnSel; await dlnLoad(); if (dlnLoadError) return;
+    if (dlnBoards.some(x => x.id === keep)) dlnSel = keep; else dlnSel = dlnBoards.length ? dlnBoards[0].id : null;
+    dlnShowRefresh(false);
+  }, 60000);
+}
+document.addEventListener('fullscreenchange', dlnFsChange);
+window.addEventListener('resize', () => { if (dlnShowing()) dlnShowDraw(); });
+document.addEventListener('keydown', e => {
+  if (!dlnShowing()) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); dlnShowGo(1); }
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); dlnShowGo(-1); }
+  else if (e.key === ' ') { e.preventDefault(); dlnTogglePause(); }
+});
 </script>
 <script>
 /* ===== 보장분석 탭 ===== */
