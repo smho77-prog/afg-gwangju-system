@@ -1621,6 +1621,11 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
 #panel-deadline table.dln-t td.c-w{font-weight:700;}
 #panel-deadline table.dln-t td.gy{background:#B5B9C0;color:#1F2937;}
 #panel-deadline table.dln-t td.note{text-align:left;font-size:.82em;font-weight:500;color:#111827;}
+#panel-deadline table.dln-t td.nc-sky{background:#BAE6FD;}
+#panel-deadline table.dln-t td.nc-mint{background:#BBF7D0;}
+#panel-deadline table.dln-t td.nc-pink{background:#FBCFE8;}
+#panel-deadline table.dln-t td.nc-lav{background:#DDD6FE;}
+#panel-deadline table.dln-t td.nc-orange{background:#FDBA74;}
 #panel-deadline table.dln-t td.hl,#panel-deadline table.dln-t td.nm.hl{background:#FEF08A !important;box-shadow:inset 0 0 0 2px #EAB308;}
 #panel-deadline table.dln-t td.ed,#panel-deadline table.dln-t th.ed{width:1%;white-space:nowrap;background:#fff;}
 #panel-deadline .dln-eb{background:#EFEDE6;border:none;border-radius:6px;cursor:pointer;padding:3px 7px;font-size:13px;}
@@ -1647,6 +1652,8 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
 .dln-sec{font-size:12.5px;font-weight:800;color:#0F1B3D;margin:10px 0 6px;padding-top:8px;border-top:1px solid #E5E7EB;}
 .dln-ft{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;}
 .dln-ft .sp{flex:1;}
+.dln-sw{display:flex;gap:6px;flex-wrap:wrap;}
+.dln-fld .dln-sw label{display:inline-flex;align-items:center;gap:4px;margin:0;border:1px solid #CBD5E1;border-radius:8px;padding:6px 10px;cursor:pointer;color:#111827;}
 .dln-hint{font-size:12px;color:#64748B;line-height:1.5;}
 @media (max-width:700px){.dln-g{grid-template-columns:repeat(2,1fr);}.dln-g.g3{grid-template-columns:repeat(2,1fr);}#panel-deadline .dln-imgs{grid-template-columns:1fr;}}
 /* 전체화면 (사무실 모니터용) */
@@ -11864,6 +11871,9 @@ const DLN_NL_NAMES = ['메리츠','KB손보','흥국화재','DB손보','현대�
 const DLN_LF_NAMES = ['흥국생명','한화생명','동양생명','미래에셋','라이나생명','신한라이프','KDB','삼성생명','ABL생명','KB라이프','처브라이프','메트라이프','교보생명','농협생명'];
 const DLN_KIND = { nl: '손해보험', lf: '생명보험', etc: '기타' };
 const DLN_SLIDE_SEC = 20;
+/* 비고 칸에 계속 남기는 색 (노란색은 '새로 바뀜' 표시라서 뺐다). CSS의 td.nc-* 와 짝 */
+const DLN_NOTE_COLORS = [['','없음(흰색)','#FFFFFF'],['sky','하늘색','#BAE6FD'],['mint','연두색','#BBF7D0'],['pink','분홍색','#FBCFE8'],['lav','보라색','#DDD6FE'],['orange','주황색','#FDBA74']];
+function dlnNoteCls(r) { return (r.note && r.nc && DLN_NOTE_COLORS.some(c => c[0] === r.nc)) ? ' nc-' + r.nc : ''; }
 
 /* 11월 마감일정 캡처(2026.11.27)를 옮겨 적은 시작용 표 — 맞는지 확인하고 고쳐 쓰세요 */
 const DLN_SEED = (function () {
@@ -12055,7 +12065,7 @@ function dlnNlTable(b, ctx, edit) {
 <td class="c-uw${hl('uw')}">${dlnT(r.uw)}</td><td class="c-qn${hl('qn')}">${dlnT(r.qn)}</td><td class="c-qb${hl('qb')}">${dlnT(r.qb)}</td>
 <td class="c-rc${hl('rc')}">${dlnT(r.rc)}</td>
 <td class="c-w${dlnGray(r.wu) ? ' gy' : ''}${hl('wu')}">${dlnT(r.wu)}</td>${wn}
-<td class="note${hl('note')}">${dlnT(r.note)}</td>${edit ? `<td class="ed"><button class="dln-eb" title="수정" onclick="dlnEditRow('nl','${r.id}')">✏️</button></td>` : ''}</tr>`;
+<td class="note${dlnNoteCls(r)}${hl('note')}">${dlnT(r.note)}</td>${edit ? `<td class="ed"><button class="dln-eb" title="수정" onclick="dlnEditRow('nl','${r.id}')">✏️</button></td>` : ''}</tr>`;
   });
   return h + '</tbody></table>';
 }
@@ -12073,7 +12083,7 @@ function dlnLfTable(b, ctx, edit) {
 <td class="c-f${hl('f2f')}">${dlnT(r.f2f)}</td>${e}
 <td class="c-rc${hl('rc')}">${dlnT(r.rc)}</td>
 <td class="c-w gy${hl('wk')}">${dlnT(r.wk)}</td>
-<td class="note${hl('note')}">${dlnT(r.note)}</td>${edit ? `<td class="ed"><button class="dln-eb" title="수정" onclick="dlnEditRow('lf','${r.id}')">✏️</button></td>` : ''}</tr>`;
+<td class="note${dlnNoteCls(r)}${hl('note')}">${dlnT(r.note)}</td>${edit ? `<td class="ed"><button class="dln-eb" title="수정" onclick="dlnEditRow('lf','${r.id}')">✏️</button></td>` : ''}</tr>`;
   });
   return h + '</tbody></table>';
 }
@@ -12118,7 +12128,8 @@ async function dlnEditRow(kind, id) {
 <div class="dln-g g2">${dlnFld('wk', '주말 (필요할 때만)', r.wk, {})}</div>
 <div class="dln-hint">②는 ①과 다른 방식(예: 미러링)이 있을 때만 적으세요. 비우면 ①이 두 칸으로 보여요.</div>`;
   }
-  h += `<div class="dln-sec">비고</div><div class="dln-g"><div class="dln-fld w4"><label>비고 (여러 줄 가능)</label><textarea id="dlnf_note" rows="4" class="dln-in">${escapeHtml(r.note || '')}</textarea></div></div>
+  h += `<div class="dln-sec">비고</div><div class="dln-g"><div class="dln-fld w4"><label>비고 (여러 줄 가능)</label><textarea id="dlnf_note" rows="4" class="dln-in">${escapeHtml(r.note || '')}</textarea></div>
+<div class="dln-fld w4"><label>비고 칸에 남길 색 (새로 바꾸면 3일은 노란색, 그 뒤에는 이 색)</label><div class="dln-sw">${DLN_NOTE_COLORS.map(c => `<label style="background:${c[2]};"><input type="radio" name="dlnf_nc" value="${c[0]}"${(r.nc || '') === c[0] ? ' checked' : ''}> ${c[1]}</label>`).join('')}</div></div></div>
 <div class="dln-ft"><button class="act" id="dln_saveBtn" onclick="dlnSaveRow()">저장</button><button class="secondary" onclick="dlnCloseModal()">취소</button><span class="sp"></span>
 ${row ? `<button class="secondary small" onclick="dlnMoveRow(-1)">▲ 위로</button><button class="secondary small" onclick="dlnMoveRow(1)">▼ 아래로</button><button class="secondary small" style="color:#B91C1C;" onclick="dlnDeleteRow()">🗑 삭제</button>` : ''}</div>`;
   dlnShowModal(h);
@@ -12142,12 +12153,14 @@ async function dlnSaveRow() {
   const val = {};
   ['n', 's'].concat(fields.map(f => f[0])).forEach(k => { const el = document.getElementById('dlnf_' + k); val[k] = el ? el.value.replace(/\s+$/, '').replace(/^\s+/, '') : ''; });
   if (!val.n) { alert('보험사 이름을 입력해주세요.'); return; }
+  const nc = (document.querySelector('input[name="dlnf_nc"]:checked') || {}).value || '';
   const btn = document.getElementById('dln_saveBtn'); if (btn) { btn.disabled = true; btn.textContent = '저장 중...'; }
   try {
     const cur = await dlnFetchBoard(e.boardId);
     const list = cur.data[e.kind];
     const now = new Date().toISOString(), log = [];
     let row = e.id ? list.find(x => x.id === e.id) : null;
+    const colorChanged = !!row && (row.nc || '') !== nc;
     if (e.id && !row) throw new Error('다른 곳에서 이미 지워진 항목입니다.');
     if (row) {
       const nm = (row.n || '') + (row.s ? '(' + row.s + ')' : '');
@@ -12163,7 +12176,8 @@ async function dlnSaveRow() {
       log.push((val.n + (val.s ? '(' + val.s + ')' : '')) + ' 추가');
     }
     Object.keys(row.ch || {}).forEach(k => { if (Date.now() - new Date(row.ch[k]).getTime() > 14 * 864e5) delete row.ch[k]; });
-    if (e.id && !log.length) { dlnCloseModal(); return; }
+    row.nc = nc;
+    if (e.id && !log.length && !colorChanged) { dlnCloseModal(); return; }
     await dlnWriteBoard(cur, log);
     dlnCloseModal(); await dlnLoad(); dlnRender();
   } catch (err) {
@@ -12226,7 +12240,7 @@ ${b ? `<button class="secondary small" style="color:#B91C1C;" onclick="dlnDelete
     const c = document.querySelector('input[name="dln_src"]:checked'); if (c && c.onchange) c.onchange();
   }
 }
-function dlnFreshRows(list) { return (list || []).map(r => { const n = JSON.parse(JSON.stringify(r)); n.id = dlnUid(); n.ch = {}; return n; }); }
+function dlnFreshRows(list) { return (list || []).map(r => { const n = JSON.parse(JSON.stringify(r)); n.id = dlnUid(); n.ch = {}; delete n.nc; return n; }); }
 async function dlnSaveBoard() {
   const g = k => { const el = document.getElementById('dlnf_' + k); return el ? el.value.trim() : ''; };
   const title = g('title');
