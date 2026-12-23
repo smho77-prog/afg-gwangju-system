@@ -2509,7 +2509,7 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
     </div>
     <div class="sub" style="margin:10px 0 0;">
       <b>이 탭의 목적</b> — ① 터치 <span id="db_cfgMin">3</span>회 미만 DB를 줄이기(분배 <span id="db_cfgGrace">1</span>일 경과) ② 상담예약·가망고객을 재터치하지 못하고 놓치지 않기(예약일이 지났는데 터치가 없음 / 가망고객 <span id="db_cfgPro">7</span>일 이상 무터치).
-      이 두 가지에 해당하지 않는 건(터치 <span id="db_cfgMin2">3</span>회 이상 등)과 상담거절·계약완료 건은 표시하지 않습니다. 신규(직접 저장한 지인·가족 소개 DB)와 카카오페이 DB는 일반 DB와 성격이 달라 이 탭에서 제외합니다.
+      분배 3개월이 지난 DB는 본사 회수 대상이라 누수 목록에서 빼고, 분배 75일이 지난 상담예약·가망고객은 ‘⏰ 회수 임박’으로 맨 위에 보여줍니다. 이 두 가지에 해당하지 않는 건(터치 <span id="db_cfgMin2">3</span>회 이상 등)과 상담거절·계약완료 건은 표시하지 않습니다. 신규(직접 저장한 지인·가족 소개 DB)와 카카오페이 DB는 일반 DB와 성격이 달라 이 탭에서 제외합니다.
     </div>
   </div>
 
@@ -2542,6 +2542,7 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
         <label style="margin:0;">보기</label>
         <select id="db_fReason" style="width:auto;" onchange="dbRender()">
           <option value="__all__">전체</option>
+          <option value="soon">⏰ 회수 임박</option>
           <option value="low">터치 3회 미만</option>
           <option value="follow">상담예약·가망고객 재터치 필요</option>
         </select>
@@ -2969,7 +2970,7 @@ function switchTab(name) {
 ============================================================ */
 const DB_STATUSES = ['부재','가망고객','상담예약','단순통화','상담거절','계약완료'];
 const DB_CLOSED = ['상담거절','계약완료'];
-const DB_CFG = { minTouch: 3, graceDays: 1, prospectDays: 7 };
+const DB_CFG = { minTouch: 3, graceDays: 1, prospectDays: 7, recallMonths: 3, recallSoonDays: 75 };
 /* 일반 DB와 성격이 달라 이 탭의 집계·목록에서 제외하는 DB유형 */
 const DB_EXCLUDE_TYPES = ['신규', '카카오페이'];
 function dbTracked(r){ return DB_EXCLUDE_TYPES.indexOf(r.db_type || '') < 0; }
@@ -3080,6 +3081,29 @@ function dbAnalyze(r, now){
   return { closed: false, reasons: reasons, touches: touches, lastT: lastT, sinceTouch: sinceTouch };
 }
 
+/* 본사가 분배 3개월이 지난 미체결 DB를 회수해 재배정한다 → 3개월 지난 건은 누수 대상에서 빼고, 그 전의 상담예약·가망고객은 '회수 임박'으로 알린다 */
+function dbRecallDate(r){
+  const d = dbTs(r.distributed_at);
+  if (!d) return null;
+  d.setMonth(d.getMonth() + DB_CFG.recallMonths);
+  return d;
+}
+function dbRecalled(r, now){ if (r.source === 'manual') return false; const e = dbRecallDate(r); return !!e && now >= e; }
+function dbRecallSoon(r, now){
+  if (r.source === 'manual' || (r.status !== '상담예약' && r.status !== '가망고객')) return null;
+  const d = dbTs(r.distributed_at);
+  if (!d || dbRecalled(r, now) || (now - d) / 86400000 < DB_CFG.recallSoonDays) return null;
+  const left = Math.max(1, Math.ceil((dbRecallDate(r) - now) / 86400000));
+  return { code: 'soon', label: `⏰ 회수 임박 · ${left}일 남음`, left: left };
+}
+/* 누수 목록에 올릴 사유 (회수 임박 포함, 3개월 지난 건은 없음) */
+function dbLeakReasons(r, now){
+  if (dbRecalled(r, now)) return [];
+  const soon = dbRecallSoon(r, now);
+  const base = dbAnalyze(r, now).reasons;
+  return soon ? [soon].concat(base) : base;
+}
+
 function dbFiltered(){
   const m = document.getElementById('db_fMgr').value;
   const mo = document.getElementById('db_fMonth').value;
@@ -3173,7 +3197,7 @@ function dbRenderLastUpload(){
   if (!info) { box.style.display = 'none'; box.innerHTML = ''; return; }
   box.style.display = '';
   box.innerHTML = `<div style="font-size:14px;">📥 마지막 파일 업로드 <b>${info.at.getFullYear()}년 ${dbDayLabel(info.at)}</b> <span style="color:var(--muted);font-size:12px;">(${info.count.toLocaleString('ko-KR')}건 반영)</span></div>` +
-    (info.distMax ? `<div style="font-size:14px;margin-top:4px;">📅 들어와 있는 DB <b style="color:#4F46E5;">${dbDayLabel(info.distMax)} 분배분까지</b> <span style="color:var(--muted);font-size:12px;">— 다음에는 ${info.distMax.getMonth()+1}월 ${info.distMax.getDate()}일 자료부터 받아서 올리면 빠짐이 없어요</span></div>` : '');
+    (info.distMax ? `<div style="font-size:14px;margin-top:4px;">📅 들어와 있는 DB <b style="color:#4F46E5;">${dbDayLabel(info.distMax)} 분배분까지</b> <span style="color:var(--muted);font-size:12px;">— 터치·상태까지 최신으로 맞추려면 최근 3개월치를 받아서 올려 주세요</span></div>` : '');
 }
 
 function dbRender(){
@@ -3192,7 +3216,7 @@ function dbRender(){
   const now = new Date();
   const rows = dbFiltered();
   let leakN = 0;
-  rows.forEach(r => { if (dbAnalyze(r, now).reasons.length) leakN++; });
+  rows.forEach(r => { if (dbLeakReasons(r, now).length) leakN++; });
   badge.textContent = leakN ? `(${leakN})` : '';
   if (dbView === 'dash') dbRenderDash(rows, now);
   if (dbView === 'leak') dbRenderLeak(rows, now);
@@ -3465,9 +3489,10 @@ function dbAgg(rows, now){
     const x = dbAnalyze(r, now);
     if (x.closed) return;
     a.active++;
-    if (x.reasons.length) a.leak++;
+    const gone = dbRecalled(r, now);
+    if (x.reasons.length && !gone) a.leak++;
     let f = false;
-    x.reasons.forEach(s => { a[s.code]++; if (s.code !== 'low') f = true; });
+    x.reasons.forEach(s => { if (gone && s.code !== 'low') return; a[s.code]++; if (s.code !== 'low') f = true; });
     if (f) a.follow++;
   });
   return a;
@@ -3520,7 +3545,7 @@ function dbRowHtml(r, mode, now){
   const last = dbTs(r.last_touch_at) || dbTs(r.last_status_at);
   const lastMemo = (r.memo || '').split('\n')[0];
   const third = mode === 'leak'
-    ? x.reasons.map(s => `<span class="badge" style="background:var(--red-bg);color:var(--red);display:inline-block;margin:0 3px 3px 0;">${escapeHtml(s.label)}</span>`).join('')
+    ? dbLeakReasons(r, now).map(s => `<span class="badge" style="background:${s.code === 'soon' ? 'var(--amber-bg)' : 'var(--red-bg)'};color:${s.code === 'soon' ? 'var(--amber)' : 'var(--red)'};display:inline-block;margin:0 3px 3px 0;">${escapeHtml(s.label)}</span>`).join('')
     : `<span style="font-size:11.5px;color:var(--muted);">${escapeHtml(lastMemo.length > 40 ? lastMemo.slice(0, 40) + '…' : lastMemo)}</span>`;
   const canDel = r.source === 'manual';
   return `<tr>
@@ -3538,17 +3563,22 @@ function dbRowHtml(r, mode, now){
 /* ---------- 누수 목록 ---------- */
 function dbRenderLeak(rows, now){
   const all = [];
-  rows.forEach(r => { const x = dbAnalyze(r, now); if (x.reasons.length) all.push({ r: r, x: x }); });
-  all.sort((a, b) => (b.x.reasons.length - a.x.reasons.length) || ((b.x.sinceTouch || 0) - (a.x.sinceTouch || 0)));
-  const cnt = { low: 0, resv: 0, retouch: 0 };
+  rows.forEach(r => {
+    const reasons = dbLeakReasons(r, now);
+    if (reasons.length) all.push({ r: r, x: { reasons: reasons, sinceTouch: dbAnalyze(r, now).sinceTouch }, soon: reasons[0].code === 'soon' ? reasons[0].left : 0 });
+  });
+  /* 회수 임박(남은 날 적은 순) → 나머지 */
+  all.sort((a, b) => ((a.soon || 999) - (b.soon || 999)) || (b.x.reasons.length - a.x.reasons.length) || ((b.x.sinceTouch || 0) - (a.x.sinceTouch || 0)));
+  const cnt = { soon: 0, low: 0, resv: 0, retouch: 0 };
   all.forEach(o => o.x.reasons.forEach(s => cnt[s.code]++));
   const rs = (document.getElementById('db_fReason') || {}).value || '__all__';
   const list = rs === 'low' ? all.filter(o => o.x.reasons.some(s => s.code === 'low'))
-             : rs === 'follow' ? all.filter(o => o.x.reasons.some(s => s.code !== 'low'))
+             : rs === 'follow' ? all.filter(o => o.x.reasons.some(s => s.code === 'resv' || s.code === 'retouch'))
+             : rs === 'soon' ? all.filter(o => o.soon)
              : all;
   const LIM = 300;
   document.getElementById('db_leakSummary').innerHTML = all.length
-    ? `🚨 터치가 필요한 건 <b style="color:var(--red);">${all.length}건</b> — 터치 3회 미만 ${cnt.low} · 예약일 경과 ${cnt.resv} · 재터치 지연 ${cnt.retouch}` +
+    ? `🚨 터치가 필요한 건 <b style="color:var(--red);">${all.length}건</b> — ⏰ 회수 임박 <b style="color:var(--amber);">${cnt.soon}</b> · 터치 3회 미만 ${cnt.low} · 예약일 경과 ${cnt.resv} · 재터치 지연 ${cnt.retouch}` +
       (rs !== '__all__' ? ` <span style="color:var(--muted);">(현재 ${list.length}건 표시)</span>` : '') +
       (list.length > LIM ? ` <span style="color:var(--muted);">(상위 ${LIM}건만 표시)</span>` : '')
     : '✅ 현재 조건에 해당하는 건이 없습니다.';
@@ -5694,7 +5724,7 @@ function monReportData(name, contractsRows){
   const a = dbAgg(mine, now), t = dbAgg(others, now);
   const othersN = new Set(others.map(r => r.manager_name)).size;
   const leaks = [];
-  mine.forEach(r => { const x = dbAnalyze(r, now); if (x.reasons.length) leaks.push({ r: r, x: x }); });
+  mine.forEach(r => { const x = dbAnalyze(r, now); if (x.reasons.length && !dbRecalled(r, now)) leaks.push({ r: r, x: x }); });
   const pri = o => o.x.reasons.some(s => s.code !== 'low') ? 0 : 1;
   leaks.sort((p, q) => pri(p) - pri(q) || (q.x.sinceTouch || 0) - (p.x.sinceTouch || 0));
   const lowRate = a.total ? a.low / a.total * 100 : null, teamLow = t.total ? t.low / t.total * 100 : null;
@@ -8957,7 +8987,7 @@ function hmBuild(){
     const nowD = new Date();
     dbRows.forEach(r => {
       if (r.manager_name) mset[r.manager_name] = 1;
-      if (!dbTracked(r) || !mgrOk(r.manager_name)) return;
+      if (!dbTracked(r) || !mgrOk(r.manager_name) || dbRecalled(r, nowD)) return;
       const a = dbAnalyze(r, nowD);
       if (a.closed) return;
       const hit = a.reasons.filter(x => x.code === 'resv' || x.code === 'retouch');
