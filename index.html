@@ -2513,6 +2513,8 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
     </div>
   </div>
 
+  <div id="db_lastUpload" class="card" style="display:none;padding:12px 18px;border-left:4px solid #4F46E5;"></div>
+
   <div id="db_setupBox" class="card" style="display:none;border-color:var(--amber);background:var(--amber-bg);">
     <div style="font-weight:700;margin-bottom:6px;">⚠ DB관리 테이블을 불러오지 못했습니다</div>
     <div id="db_setupMsg" style="font-size:12.5px;margin-bottom:8px;"></div>
@@ -3144,7 +3146,38 @@ function dbSetView(v){
   dbRender();
 }
 
+/* 마지막 엑셀 업로드 시각과 그때까지 들어온 분배일시.
+   한 번의 업로드는 모든 행의 updated_at이 같은 값이고, 화면에서 터치 저장한 건은 혼자만 다른 값이라 2건 이상 묶음을 업로드로 본다. */
+function dbLastUpload(rows){
+  const groups = new Map();
+  let distMax = null;
+  rows.forEach(r => {
+    if (r.source === 'manual') return;
+    const d = dbTs(r.distributed_at);
+    if (d && (!distMax || d > distMax)) distMax = d;
+    const u = dbTs(r.updated_at);
+    if (!u) return;
+    const k = u.getTime();
+    groups.set(k, (groups.get(k) || 0) + 1);
+  });
+  if (!groups.size) return null;
+  let keys = Array.from(groups.keys()).filter(k => groups.get(k) >= 2);
+  if (!keys.length) keys = Array.from(groups.keys());
+  const at = keys.reduce((m, k) => k > m ? k : m, keys[0]);
+  return { at: new Date(at), count: groups.get(at), distMax: distMax };
+}
+function dbDayLabel(d){ return `${d.getMonth()+1}월 ${d.getDate()}일(${'일월화수목금토'.charAt(d.getDay())}) ${dbPad(d.getHours())}:${dbPad(d.getMinutes())}`; }
+function dbRenderLastUpload(){
+  const box = document.getElementById('db_lastUpload');
+  const info = (dbLoaded && !dbLoadError) ? dbLastUpload(dbRows) : null;
+  if (!info) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = '';
+  box.innerHTML = `<div style="font-size:14px;">📥 마지막 파일 업로드 <b>${info.at.getFullYear()}년 ${dbDayLabel(info.at)}</b> <span style="color:var(--muted);font-size:12px;">(${info.count.toLocaleString('ko-KR')}건 반영)</span></div>` +
+    (info.distMax ? `<div style="font-size:14px;margin-top:4px;">📅 들어와 있는 DB <b style="color:#4F46E5;">${dbDayLabel(info.distMax)} 분배분까지</b> <span style="color:var(--muted);font-size:12px;">— 다음에는 ${info.distMax.getMonth()+1}월 ${info.distMax.getDate()}일 자료부터 받아서 올리면 빠짐이 없어요</span></div>` : '');
+}
+
 function dbRender(){
+  dbRenderLastUpload();
   const setup = document.getElementById('db_setupBox');
   if (dbLoadError) {
     setup.style.display = '';
