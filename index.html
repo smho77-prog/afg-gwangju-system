@@ -646,6 +646,22 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
 .hm-main .t { font-size:15px; font-weight:500; word-break:break-word; }
 .hm-main .s { font-size:12.5px; color:var(--muted); }
 .hm-item.done .t { text-decoration:line-through; color:var(--muted); }
+.hm-cols { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:14px; align-items:start; }
+.hm-colmain, .hm-colside { min-width:0; }
+.hm-cardhead { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:10px; }
+.hm-cardhead h3 { margin:0; font-size:16px; font-weight:800; }
+.hm-cardhead a { font-size:12px; color:var(--muted); white-space:nowrap; }
+.hm-tile em { display:block; font-style:normal; font-size:12px; color:var(--muted); margin-top:4px; }
+.hm-bar { height:7px; border-radius:6px; background:var(--line); overflow:hidden; margin-top:8px; }
+.hm-bar i { display:block; height:100%; background:#1F2D5C; }
+.hm-leak { display:flex; width:100%; justify-content:space-between; align-items:center; border:0; border-radius:10px; padding:11px 12px; margin:0 0 8px; font-size:13.5px; font-family:inherit; cursor:pointer; color:#1B2433; }
+.hm-leak.red { background:var(--red-bg); } .hm-leak.red b { color:var(--red); }
+.hm-leak.amber { background:var(--amber-bg); } .hm-leak.amber b { color:var(--amber); }
+.hm-goal { margin-bottom:12px; font-size:13px; }
+.hm-goal > div:first-child { display:flex; justify-content:space-between; }
+.hm-tip { background:#0F1B3D; color:#fff; border-radius:14px; padding:16px 18px; margin-bottom:14px; }
+.hm-tip small { opacity:.75; } .hm-tip p { margin:6px 0 0; font-size:15.5px; font-weight:700; line-height:1.5; word-break:keep-all; }
+@media (max-width:1000px) { .hm-cols { grid-template-columns:minmax(0,1fr); } }
 .hm-chip { display:inline-block; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:700; margin-right:4px; white-space:nowrap; }
 .hm-appt { background:#E3ECF8; color:#1F4E8C; }
 .hm-contract { background:#DCEFE9; color:#0F5F52; }
@@ -1220,7 +1236,7 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
   <div class="card" id="p_targetCard">
     <div style="display:flex;gap:10px;align-items:flex-end;margin-bottom:12px;">
       <div style="flex:1;">
-        <label>이달 목표금액(원)</label>
+        <label>월 목표금액(원) · 선택한 달부터 계속 적용</label>
         <input type="number" id="p_targetInput" placeholder="예: 3000000">
       </div>
       <button class="act" onclick="saveTarget()">목표 저장</button>
@@ -8598,6 +8614,15 @@ async function loadTargets(){
   if (error) { console.error(error); return; }
   allTargets = data || [];
 }
+/* 목표는 한 번 저장하면 다음에 바꿀 때까지 매달 적용된다.
+   해당 월 또는 그 이전 달에 저장한 목표 중 가장 최근 것을 쓴다(지난 달 목표는 그대로 남는다). */
+function targetFor(name, ym){
+  let best = null;
+  allTargets.forEach(x => {
+    if (x.manager_name === name && x.year_month <= ym && (!best || x.year_month > best.year_month)) best = x;
+  });
+  return best;
+}
 function setupPerformanceTab(){
   const monthEl = document.getElementById('p_month');
   if (!monthEl.value) monthEl.value = (new Date()).toISOString().slice(0,7);
@@ -8677,7 +8702,7 @@ function renderPerformance(){
     const rowsHtml = names.map(name => {
       const mRows = contractsForMonth(ym, name);
       const mSum = mRows.reduce((s,c)=>s+(Number(c.premium)||0),0);
-      const t = allTargets.find(x => x.manager_name===name && x.year_month===ym);
+      const t = targetFor(name, ym);
       const targetAmt = t ? Number(t.target_amount)||0 : 0;
       const pct = targetAmt > 0 ? Math.round(mSum/targetAmt*100) : null;
       grandTarget += targetAmt; grandActual += mSum; grandCount += mRows.length;
@@ -8701,7 +8726,7 @@ function renderPerformance(){
   } else {
     targetCard.style.display = 'block';
     allManagersCard.style.display = 'none';
-    const t = allTargets.find(x => x.manager_name===managerSel && x.year_month===ym);
+    const t = targetFor(managerSel, ym);
     document.getElementById('p_targetInput').value = t ? t.target_amount : '';
     const targetAmt = t ? Number(t.target_amount)||0 : 0;
     const pct = targetAmt > 0 ? Math.min(100, Math.round(total/targetAmt*100)) : null;
@@ -8712,7 +8737,8 @@ function renderPerformance(){
           <div style="background:var(--green);height:100%;width:${pct}%;"></div>
         </div>
         <div style="font-size:12px;color:var(--muted);">목표 ${targetAmt.toLocaleString('ko-KR')}원 대비 ${pct}% 달성</div>
-      ` : `<div style="font-size:12px;color:var(--muted);">이달 목표금액을 설정하시면 달성률이 표시됩니다.</div>`}
+        <div style="font-size:12px;color:var(--muted);margin-top:4px;">${t.year_month}에 저장한 목표가 계속 적용 중입니다. 바꾸고 싶을 때만 금액을 고쳐 저장하세요.</div>
+      ` : `<div style="font-size:12px;color:var(--muted);">목표금액을 한 번 저장하면 다음 달에도 그대로 적용되고, 달성률이 표시됩니다.</div>`}
     `;
   }
 }
@@ -8785,6 +8811,7 @@ async function saveTarget(){
   if (error) { alert('저장 실패: ' + error.message); return; }
   await loadTargets();
   renderPerformance();
+  hmRender();
 }
 
 /* ============================================================
@@ -8836,6 +8863,7 @@ async function startApp(){
     if (currentUser.role === 'master') loaders.push(loadCommissionRates());
     await Promise.all(loaders);
     setupPerformanceTab();
+    hmRender();
     setStatus('ok','✓ Supabase 연결됨');
     setInterval(checkAlarms, 20000);
     checkAlarms();
@@ -9042,6 +9070,65 @@ function hmItemHtml(it){
     </div>${detail}</div>`;
 }
 
+/* 홈의 목표 현황 — 실적현황표와 같은 기준(이번 달 보험료 합계 ÷ 팀장별 목표) */
+let hmEventOpen = false;
+let hmCenterRows = null, hmCenterAt = 0, hmCenterBusy = false;
+function hmToggleEvents(){ hmEventOpen = !hmEventOpen; hmEventAll = false; hmRender(); }
+function hmYM(){ const d = new Date(); return d.getFullYear() + '-' + hmPad(d.getMonth() + 1); }
+function hmLoadCenter(){
+  if (hmCenterBusy || Date.now() - hmCenterAt < 60000 || typeof sb === 'undefined' || !sb) return;
+  hmCenterBusy = true;
+  const d = new Date(), next = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+  sb.from('contracts').select('manager_name,premium,contract_date')
+    .gte('contract_date', hmYM() + '-01').lt('contract_date', next.getFullYear() + '-' + hmPad(next.getMonth() + 1) + '-01')
+    .then(function(res){
+      hmCenterBusy = false; hmCenterAt = Date.now();
+      if (!res.error) { hmCenterRows = res.data || []; hmRender(); }
+    });
+}
+function hmGoals(){
+  const ym = hmYM();
+  const isMaster = currentUser.role === 'master';
+  /* 팀장 계정은 allContracts에 본인 것만 있어서, 센터 합계는 따로 읽는다 */
+  if (!isMaster) hmLoadCenter();
+  const all = isMaster ? (Array.isArray(allContracts) ? allContracts : []) : hmCenterRows;
+  const sumOf = (rows, name) => rows.reduce((s, c) => s + ((c.manager_name === name && String(c.contract_date || '').startsWith(ym)) ? (Number(c.premium) || 0) : 0), 0);
+  const one = name => {
+    const t = targetFor(name, ym), amt = t ? Number(t.target_amount) || 0 : 0;
+    return amt > 0 ? Math.round(sumOf(Array.isArray(allContracts) ? allContracts : [], name) / amt * 100) : null;
+  };
+  let center = null;
+  if (all) {
+    let tg = 0, act = 0;
+    Array.from(new Set(allTargets.map(x => x.manager_name))).forEach(n => {
+      if (RESIGNED_MGRS.indexOf(n) >= 0) return;
+      const t = targetFor(n, ym), amt = t ? Number(t.target_amount) || 0 : 0;
+      if (amt > 0) { tg += amt; act += sumOf(all, n); }
+    });
+    if (tg > 0) center = Math.round(act / tg * 100);
+  }
+  const who = (isMaster && hmMgr !== '__all__') ? hmMgr : currentUser.manager_name;
+  return { center: center, mine: one(who), who: who, other: who !== currentUser.manager_name };
+}
+function hmBar(p){ return `<div class="hm-bar"><i style="width:${p === null ? 0 : Math.min(100, p)}%"></i></div>`; }
+
+/* 오늘의 영업 한 줄 — 미리 준비한 문구를 날짜에 따라 하나씩 보여준다 */
+const HM_TIPS = [
+  '고객이 비싸다고 하면 금액이 아니라 비교 기준을 먼저 물어보세요',
+  '설명하기 전에 고객이 가장 걱정하는 것 한 가지를 먼저 들어보세요',
+  '"생각해볼게요"에는 어느 부분이 걸리시는지 부드럽게 한 번 더 물어보세요',
+  '고객이 한 말을 그대로 다시 말해주면 듣고 있다는 느낌이 전해집니다',
+  '질문을 던졌으면 대답이 나올 때까지 잠깐 기다려 주세요',
+  '통화를 끝내기 전에 다음 연락 날짜와 시간을 함께 정하세요',
+  '보장은 어려운 용어보다 언제 받는 돈인지로 설명해 보세요',
+  '거절은 끝이 아니라 아직 궁금한 것이 남았다는 신호일 수 있습니다',
+  '이미 가입했다는 고객에게는 무엇이 보장되는지 함께 확인해 드리겠다고 해보세요',
+  '첫 30초는 상품보다 연락드린 이유를 분명하게 말하는 시간입니다',
+  '안 되는 것은 안 된다고 먼저 말하면 다음 설명에 힘이 실립니다',
+  '어제 미뤄둔 고객 한 분에게 가장 먼저 전화해 보세요'
+];
+function hmTip(d){ return HM_TIPS[Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86400000) % HM_TIPS.length]; }
+
 function hmRender(){
   const root = document.getElementById('hm_root');
   if (!root) return;
@@ -9057,15 +9144,6 @@ function hmRender(){
     const todayRemain = b.today.length - todayDone;
     const badge = document.getElementById('hm_badge');
     if (badge) badge.textContent = ' (' + (todayRemain + b.overdue.length) + '건)';
-
-    const cnt = k => b.today.filter(x => x.kind === k).length + b.overdue.filter(x => x.kind === k).length;
-    const kinds = [
-      ['all', '전체', b.today.length + b.overdue.length + b.events.length],
-      ['appt', '예약', cnt('appt')],
-      ['contract', '계약관리', cnt('contract')],
-      ['event', '재터치 필요', b.events.length]
-    ];
-    const chips = kinds.map(k => `<button type="button" class="hm-fchip${hmKind === k[0] ? ' on' : ''}" onclick="hmSetKind('${k[0]}')">${k[1]} ${k[2]}</button>`).join('');
 
     let h = '';
     if (hmSqlNote) {
@@ -9083,34 +9161,35 @@ function hmRender(){
     }
     h += `<div class="hm-head"><div><h2 class="hm-title">오늘의 할 일</h2><div class="hm-date">${now.getMonth() + 1}월 ${now.getDate()}일 ${wd}요일 · ${escapeHtml(currentUser.manager_name)}${isMaster ? ' (센터장 보기)' : ' 팀장'}</div></div>${mgrSel}</div>`;
 
+    const tA = b.today.filter(x => x.kind === 'appt').sort((a, c) => a.sort - c.sort);
+    const tC = b.today.filter(x => x.kind === 'contract').sort((a, c) => ((a.done ? 1 : 0) - (c.done ? 1 : 0)) || a.manager.localeCompare(c.manager));
+    const checks = tC.filter(x => !x.bday), bdays = tC.filter(x => x.bday);
+    const byN = HM_CHECKS.map(k => k[0]).map(n => [n, checks.filter(x => x.n === n).length]).filter(x => x[1]).map(x => x[0] + '개월 ' + x[1]).join(' · ');
+    const nextR = tA.filter(x => !x.done && x.sort >= now.getTime() - 30 * 60000)[0];
+    const g = hmGoals();
+    const centerView = isMaster && hmMgr === '__all__';
+    const tilePct = centerView ? g.center : g.mine;
+    const tileName = centerView ? '이번 달 센터 목표' : (g.other ? '이번 달 ' + escapeHtml(g.who) + ' 팀장 목표' : '이번 달 내 목표');
+    const pctText = p => p === null ? '-' : p + '%';
+
     h += `<div class="hm-tiles">
-      <div class="hm-tile"><b>${b.today.length}</b><span>오늘 할 일</span></div>
-      <div class="hm-tile"><b style="color:var(--green);">${todayDone}</b><span>완료</span></div>
-      <div class="hm-tile"><b>${todayRemain}</b><span>남은 일</span></div>
-      <div class="hm-tile"><b style="color:var(--red);">${b.overdue.length}</b><span>지연</span></div>
-      <div class="hm-tile"><b style="color:#8A4B00;">${hmDbState === 'done' ? b.events.length : '-'}</b><span>재터치 필요</span></div>
+      <div class="hm-tile"><span>오늘 예약</span><b>${tA.length}건</b><em>${nextR ? '다음 예약 ' + escapeHtml(nextR.when) : (tA.length ? '완료 ' + tA.filter(x => x.done).length + '건' : '오늘 예약이 없어요')}</em></div>
+      <div class="hm-tile"><span>오늘 확인할 계약</span><b>${checks.length}건</b><em>${byN || '오늘 확인할 계약이 없어요'}</em></div>
+      <div class="hm-tile"><span>오늘 생일 고객</span><b>${bdays.length}명</b><em>${bdays.length ? '안부 멘트가 준비되어 있어요' : '오늘 생일 고객이 없어요'}</em></div>
+      <div class="hm-tile"><span>${tileName}</span><b>${pctText(tilePct)}</b>${tilePct === null ? '<em>목표가 아직 없어요</em>' : hmBar(tilePct)}</div>
     </div>`;
 
-    const nextR = b.today.filter(x => x.kind === 'appt' && !x.done).sort((a, c) => a.sort - c.sort).filter(x => x.sort >= now.getTime() - 30 * 60000)[0];
-    if (nextR) {
-      h += `<div class="hm-next"><div>다음 예약 · ${escapeHtml(nextR.when)} · ${escapeHtml(nextR.title)}</div><small>${escapeHtml(nextR.manager)} 팀장 · 예약 시간 전에 브라우저 알림이 뜹니다</small></div>`;
-    }
+    h += `<div class="hm-cols"><div class="hm-colmain">`;
 
-    if (isMaster && hmMgr === '__all__') {
-      const per = {};
-      b.today.forEach(x => { const p = per[x.manager] = per[x.manager] || { t: 0, d: 0 }; p.t++; if (x.done) p.d++; });
-      const names = Object.keys(per).sort();
-      if (names.length) {
-        h += `<div class="hm-prog"><h3>팀장님별 오늘 진행 현황</h3><div class="hm-prog-grid">` +
-          names.map(n => `<div class="hm-prog-it"><div><span>${escapeHtml(n)}</span><span style="color:var(--muted);">${per[n].d} / ${per[n].t} 완료</span></div><progress value="${per[n].d}" max="${per[n].t}"></progress></div>`).join('') +
-          `</div></div>`;
-      }
-    }
+    /* ---- 오늘 상담 예약 ---- */
+    h += `<div class="card"><div class="hm-cardhead"><h3>오늘 상담 예약</h3><a href="#" onclick="switchTab('reserve');return false;">예약관리 전체 보기</a></div>`
+      + (tA.length ? tA.map(hmItemHtml).join('') : '<div class="hm-note">오늘 잡힌 예약이 없습니다.</div>') + `</div>`;
 
-    h += `<div class="card"><div class="hm-chips">${chips}</div>`;
-
+    /* ---- 오늘 확인할 계약과 생일 (+밀린 확인) ---- */
+    h += `<div class="card"><div class="hm-cardhead"><h3>오늘 확인할 계약과 생일</h3><a href="#" onclick="switchTab('contract');return false;">계약관리 전체 보기</a></div>`
+      + (tC.length ? tC.map(hmItemHtml).join('') : '<div class="hm-note">오늘 확인할 계약·생일이 없습니다.</div>');
     /* ---- 지연 ---- */
-    const od = b.overdue.filter(x => hmKind === 'all' || x.kind === hmKind);
+    const od = b.overdue;
     if (od.length) {
       const byM = {};
       od.forEach(x => { (byM[x.manager] = byM[x.manager] || []).push(x); });
@@ -9140,29 +9219,52 @@ function hmRender(){
       h += `</div>`;
     }
 
-    /* ---- 오늘 ---- */
-    const showA = hmKind === 'all' || hmKind === 'appt';
-    const showC = hmKind === 'all' || hmKind === 'contract';
-    const showE = hmKind === 'all' || hmKind === 'event';
-    const tA = b.today.filter(x => x.kind === 'appt').sort((a, c) => a.sort - c.sort);
-    const tC = b.today.filter(x => x.kind === 'contract').sort((a, c) => ((a.done ? 1 : 0) - (c.done ? 1 : 0)) || a.manager.localeCompare(c.manager));
-    let any = od.length > 0;
-    if (showA && tA.length) { any = true; h += `<div class="hm-sec">오늘 예약 · 시간순 (${tA.length}건)</div>` + tA.map(hmItemHtml).join(''); }
-    if (showC && tC.length) { any = true; h += `<div class="hm-sec">오늘 챙길 고객 · 계약 확인과 생일 (${tC.length}건)</div>` + tC.map(hmItemHtml).join(''); }
-    if (showE) {
-      if (hmDbState === 'loading' || hmDbState === 'idle') {
-        h += `<div class="hm-sec">다시 연락할 고객 · DB관리 재터치 필요</div><div class="hm-note">불러오는 중...</div>`;
-      } else if (hmDbState === 'error') {
-        h += `<div class="hm-sec">다시 연락할 고객 · DB관리 재터치 필요</div><div class="hm-note">DB관리 데이터를 불러오지 못했습니다.${hmDbErr ? ' (' + escapeHtml(hmDbErr) + ')' : ''}</div>`;
-      } else if (b.events.length) {
-        any = true;
-        const evs = (hmEventAll || hmKind === 'event') ? b.events : b.events.slice(0, 10);
-        h += `<div class="hm-sec">다시 연락할 고객 · DB관리 재터치 필요 (${b.events.length}건, 예약일 지난 건 먼저)</div>` + evs.map(hmItemHtml).join('');
-        if (!(hmEventAll || hmKind === 'event') && b.events.length > 10) h += `<div style="margin-top:4px;"><button class="small secondary" onclick="hmEventAll=true;hmRender();">${b.events.length - 10}건 더 보기</button></div>`;
+    h += `</div>`;
+
+    /* ---- 재터치 고객 목록 (오른쪽 알림을 누르면 열림) ---- */
+    if (hmEventOpen && hmDbState === 'done') {
+      const evs = hmEventAll ? b.events : b.events.slice(0, 10);
+      h += `<div class="card" id="hm_events"><div class="hm-cardhead"><h3>다시 연락할 고객 (${b.events.length}건)</h3><a href="#" onclick="hmToggleEvents();return false;">닫기</a></div>`
+        + (evs.length ? evs.map(hmItemHtml).join('') : '<div class="hm-note">해당 고객이 없습니다.</div>')
+        + (!hmEventAll && b.events.length > 10 ? `<button class="small secondary" onclick="hmEventAll=true;hmRender();">${b.events.length - 10}건 더 보기</button>` : '')
+        + `</div>`;
+    }
+    if (isMaster && hmMgr === '__all__') {
+      const per = {};
+      b.today.forEach(x => { const p = per[x.manager] = per[x.manager] || { t: 0, d: 0 }; p.t++; if (x.done) p.d++; });
+      const names = Object.keys(per).sort();
+      if (names.length) {
+        h += `<div class="hm-prog"><h3>팀장님별 오늘 진행 현황</h3><div class="hm-prog-grid">` +
+          names.map(n => `<div class="hm-prog-it"><div><span>${escapeHtml(n)}</span><span style="color:var(--muted);">${per[n].d} / ${per[n].t} 완료</span></div><progress value="${per[n].d}" max="${per[n].t}"></progress></div>`).join('') +
+          `</div></div>`;
       }
     }
-    if (!any) h += `<div style="padding:28px 0;text-align:center;color:var(--muted);font-size:14px;">표시할 할 일이 없습니다. 🎉</div>`;
-    h += `</div>`;
+
+
+    h += `</div><div class="hm-colside">`;
+
+    /* ---- DB 누수 알림 ---- */
+    let dbBody;
+    if (hmDbState === 'done') {
+      const mgrOk = m => !isMaster || hmMgr === '__all__' || m === hmMgr;
+      const low = (Array.isArray(dbRows) ? dbRows : []).filter(r => dbTracked(r) && mgrOk(r.manager_name) && !dbRecalled(r, now) && dbAnalyze(r, now).reasons.some(x => x.code === 'low')).length;
+      dbBody = `<button type="button" class="hm-leak red" onclick="switchTab('dbmgmt')"><span>터치 ${DB_CFG.minTouch}회 미만</span><b>${low}건</b></button>
+        <button type="button" class="hm-leak amber" onclick="hmToggleEvents()"><span>재터치 시기 도래</span><b>${b.events.length}건</b></button>
+        <div class="hm-note">상담거절·계약완료 건은 집계에서 제외됩니다.</div>`;
+    } else if (hmDbState === 'error') {
+      dbBody = `<div class="hm-note">DB관리 데이터를 불러오지 못했습니다.${hmDbErr ? ' (' + escapeHtml(hmDbErr) + ')' : ''}</div>`;
+    } else dbBody = '<div class="hm-note">불러오는 중...</div>';
+    h += `<div class="card"><div class="hm-cardhead"><h3>DB 누수 알림</h3></div>${dbBody}</div>`;
+
+    /* ---- 센터 목표 현황 ---- */
+    const goalRow = (label, p) => `<div class="hm-goal"><div><span>${label}</span><b>${pctText(p)}</b></div>${hmBar(p)}</div>`;
+    h += `<div class="card"><div class="hm-cardhead"><h3>센터 목표 현황</h3><a href="#" onclick="switchTab('performance');return false;">실적현황표</a></div>`
+      + goalRow('센터 합산 목표', g.center)
+      + goalRow(g.other ? escapeHtml(g.who) + ' 팀장 목표' : '내 개인 목표', g.mine)
+      + `<div class="hm-note">실적현황표 기준(보험료 합계 ÷ 목표)입니다.</div></div>`;
+
+    h += `<div class="hm-tip"><small>오늘의 영업 한 줄</small><p>${escapeHtml(hmTip(now))}</p></div>`;
+    h += `</div></div>`;
     root.innerHTML = h;
   } catch (e) {
     console.error(e);
