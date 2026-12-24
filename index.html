@@ -3251,6 +3251,11 @@ function dbCopySql(){
 // 퇴사자: 콜 모니터링·일자별 배분 확인의 팀장 명단에서 걸러낸다(과거 계약·예약 기록은 그대로 둠).
 // 접속현황 탭에서 마스터가 "퇴사자로 변경"을 누르면 resigned_managers 표에 저장되고, 로그인할 때 읽어 온다(loadResigned).
 let RESIGNED_MGRS = [];
+let RESIGNED_AT = {};  /* 담당자명 → 퇴사 처리 날짜 */
+/* 그 달(YYYY-MM)에 이미 퇴사자인지: 퇴사 처리한 달부터 true, 그 전 달의 실적은 남긴다 */
+function resignedIn(name, ym){
+  return RESIGNED_MGRS.indexOf(name) >= 0 && ym >= String(RESIGNED_AT[name] || '').slice(0,7);
+}
 const RESIGNED_SQL = `create table if not exists resigned_managers (
   manager_name text primary key,
   resigned_at date not null default current_date
@@ -3259,8 +3264,10 @@ alter table resigned_managers disable row level security;
 grant select, insert, update, delete on resigned_managers to anon, authenticated;`;
 async function loadResigned(){
   try {
-    const { data, error } = await sb.from('resigned_managers').select('manager_name');
+    const { data, error } = await sb.from('resigned_managers').select('manager_name,resigned_at');
     RESIGNED_MGRS = (!error && data) ? data.map(r => r.manager_name).filter(Boolean) : [];
+    RESIGNED_AT = {};
+    if (!error && data) data.forEach(r => { RESIGNED_AT[r.manager_name] = r.resigned_at; });
     return !error;
   } catch (e) { RESIGNED_MGRS = []; return false; }
 }
@@ -8616,6 +8623,8 @@ async function loadTargets(){
 }
 /* 목표는 한 번 저장하면 다음에 바꿀 때까지 매달 적용된다.
    해당 월 또는 그 이전 달에 저장한 목표 중 가장 최근 것을 쓴다(지난 달 목표는 그대로 남는다). */
+/* 팀장별 목표 대비 실적 표와 센터 목표에서 빼는 담당자 (계약 데이터는 그대로) */
+const PERF_EXCLUDE = ['송명호', '박현주', '유명수'];
 function targetFor(name, ym){
   let best = null;
   allTargets.forEach(x => {
@@ -8696,7 +8705,7 @@ function renderPerformance(){
   if (managerSel === '__all__') {
     targetCard.style.display = 'none';
     allManagersCard.style.display = 'block';
-    const names = Array.from(new Set(allContracts.map(c=>c.manager_name))).sort();
+    const names = Array.from(new Set(allContracts.map(c=>c.manager_name))).filter(n=>PERF_EXCLUDE.indexOf(n)<0 && !resignedIn(n, ym)).sort();
     const mBody = document.getElementById('p_managerBody');
     let grandTarget = 0, grandActual = 0, grandCount = 0;
     const rowsHtml = names.map(name => {
@@ -9101,7 +9110,7 @@ function hmGoals(){
   if (all) {
     let tg = 0, act = 0;
     Array.from(new Set(allTargets.map(x => x.manager_name))).forEach(n => {
-      if (RESIGNED_MGRS.indexOf(n) >= 0) return;
+      if (resignedIn(n, ym) || PERF_EXCLUDE.indexOf(n) >= 0) return;
       const t = targetFor(n, ym), amt = t ? Number(t.target_amount) || 0 : 0;
       if (amt > 0) { tg += amt; act += sumOf(all, n); }
     });
@@ -9452,7 +9461,7 @@ function presRenderResigned(){
   const box = document.getElementById('pres_resigned');
   if (!box) return;
   const list = RESIGNED_MGRS.slice().sort((a, b) => a.localeCompare(b, 'ko'));
-  box.innerHTML = `<div style="font-weight:600;margin-bottom:6px;">👋 퇴사자 (${list.length}명) <span style="font-weight:400;color:#888;font-size:12px;">— 콜 모니터링·일자별 배분 확인·목표달성 레이스 명단에서 빠집니다. 과거 계약·예약 기록은 그대로 남아요.</span></div>` +
+  box.innerHTML = `<div style="font-weight:600;margin-bottom:6px;">👋 퇴사자 (${list.length}명) <span style="font-weight:400;color:#888;font-size:12px;">— 콜 모니터링·일자별 배분 확인·목표달성 레이스 명단과 실적현황표 목표 표(이달부터)에서 빠집니다. 과거 계약·예약 기록은 그대로 남아요.</span></div>` +
     (list.length ? list.map(n => `<span style="display:inline-flex;align-items:center;gap:6px;background:#F1F5F9;border-radius:999px;padding:4px 10px;margin:0 6px 6px 0;font-size:13px;">${escapeHtml(n)} <button class="secondary small" onclick="presUnresign('${escAttr(n)}')">복귀</button></span>`).join('') : '<span style="color:#888;font-size:13px;">아직 없어요.</span>') +
     `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><input type="text" id="pres_resign_name" placeholder="목록에 없는 이름을 직접 입력" style="width:220px;"><button class="secondary small" onclick="presResign(document.getElementById('pres_resign_name').value)">퇴사자로 변경</button></div>`;
 }
@@ -9467,7 +9476,7 @@ async function presResign(name){
   name = String(name || '').trim();
   if (!currentUser || currentUser.role !== 'master' || !name) return;
   if (name === currentUser.manager_name) { alert('본인 계정은 퇴사 처리할 수 없어요.'); return; }
-  if (!confirm(`${name} 님을 퇴사자로 변경할까요?\n콜 모니터링·일자별 배분 확인·목표달성 레이스 명단에서 빠집니다.\n(과거 계약·예약 기록은 그대로 남고, 언제든 "복귀"로 되돌릴 수 있어요.)`)) return;
+  if (!confirm(`${name} 님을 퇴사자로 변경할까요?\n콜 모니터링·일자별 배분 확인·목표달성 레이스 명단과 실적현황표 목표 표(이달부터)에서 빠집니다.\n(과거 계약·예약 기록은 그대로 남고, 언제든 "복귀"로 되돌릴 수 있어요.)`)) return;
   const { error } = await sb.from('resigned_managers').upsert({ manager_name: name }, { onConflict: 'manager_name' });
   if (error) { presResignSqlBox(); return; }
   presLoad();
