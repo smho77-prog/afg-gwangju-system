@@ -8616,6 +8616,8 @@ async function loadTargets(){
 }
 /* 목표는 한 번 저장하면 다음에 바꿀 때까지 매달 적용된다.
    해당 월 또는 그 이전 달에 저장한 목표 중 가장 최근 것을 쓴다(지난 달 목표는 그대로 남는다). */
+/* 팀장별 목표 대비 실적 표와 센터 목표에서 빼는 담당자 (계약 데이터는 그대로) */
+const PERF_EXCLUDE = ['송명호', '박현주', '유명수'];
 function targetFor(name, ym){
   let best = null;
   allTargets.forEach(x => {
@@ -8696,7 +8698,7 @@ function renderPerformance(){
   if (managerSel === '__all__') {
     targetCard.style.display = 'none';
     allManagersCard.style.display = 'block';
-    const names = Array.from(new Set(allContracts.map(c=>c.manager_name))).sort();
+    const names = Array.from(new Set(allContracts.map(c=>c.manager_name))).filter(n=>PERF_EXCLUDE.indexOf(n)<0).sort();
     const mBody = document.getElementById('p_managerBody');
     let grandTarget = 0, grandActual = 0, grandCount = 0;
     const rowsHtml = names.map(name => {
@@ -9101,7 +9103,7 @@ function hmGoals(){
   if (all) {
     let tg = 0, act = 0;
     Array.from(new Set(allTargets.map(x => x.manager_name))).forEach(n => {
-      if (RESIGNED_MGRS.indexOf(n) >= 0) return;
+      if (RESIGNED_MGRS.indexOf(n) >= 0 || PERF_EXCLUDE.indexOf(n) >= 0) return;
       const t = targetFor(n, ym), amt = t ? Number(t.target_amount) || 0 : 0;
       if (amt > 0) { tg += amt; act += sumOf(all, n); }
     });
