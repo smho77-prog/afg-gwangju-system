@@ -8762,7 +8762,7 @@ function renderPerfTrend(ym, managerSel){
   for (let i=5; i>=0; i--) months.push(perfShiftYM(ym, -i));
   const prevYM = months[4];
   const names = managerSel === '__all__'
-    ? Array.from(new Set(allContracts.map(c=>c.manager_name).filter(Boolean))).sort()
+    ? Array.from(new Set(allContracts.map(c=>c.manager_name).filter(Boolean))).filter(n=>PERF_EXCLUDE.indexOf(n)<0 && !resignedIn(n, ym)).sort()
     : [managerSel];
 
   const monthSum = (list) => {
