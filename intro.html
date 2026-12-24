@@ -4,12 +4,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>보험 상담 담당자 소개</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap">
 <style>
 :root{--navy:#0F1F3D;--gold:#C9A45C;--sky:#7CC4F2}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;font-family:'Noto Sans KR','Malgun Gothic',sans-serif;background:#EEF0F4;color:#1C2333;word-break:keep-all;overflow-wrap:break-word}
-h1,h2{font-family:'Nanum Myeongjo','Batang',serif}
+h1,h2{font-family:inherit;font-weight:700;letter-spacing:-.02em}
 button,.btn{font:700 16px 'Noto Sans KR',sans-serif;border:1.5px solid var(--gold);border-radius:10px;padding:13px 10px;min-height:50px;cursor:pointer;text-align:center;text-decoration:none;display:block;width:100%}
 .solid{background:var(--gold);color:var(--navy)}.line{background:transparent;color:#fff}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -27,7 +27,7 @@ section{padding:30px 22px;border-bottom:1px solid #E7E9EF}
 h2{font-size:21px;margin:0 0 18px;color:var(--navy);text-align:center}
 ol{list-style:none;margin:0;padding:0;counter-reset:n}
 ol li{counter-increment:n;display:flex;gap:14px;align-items:center;padding:14px;border:1px solid #E2E5EC;border-radius:12px;margin-bottom:10px;font-weight:500;line-height:1.5}
-ol li::before{content:counter(n);flex:none;width:32px;height:32px;border-radius:50%;background:var(--navy);color:var(--gold);display:grid;place-items:center;font-family:'Nanum Myeongjo',serif;font-weight:800}
+ol li::before{content:counter(n);flex:none;width:32px;height:32px;border-radius:50%;background:var(--navy);color:var(--gold);display:grid;place-items:center;font-weight:700}
 .pre{white-space:pre-line;text-align:center;line-height:1.8;margin:0}
 blockquote{margin:0 0 10px;padding:14px 16px;background:#F7F5EF;border-left:3px solid var(--gold);line-height:1.7;white-space:pre-line}
 .ask{background:var(--navy);color:#fff;text-align:center;border:0}.ask h2{color:#fff}
@@ -37,6 +37,47 @@ blockquote{margin:0 0 10px;padding:14px 16px;background:#F7F5EF;border-left:3px 
 #thumbs img{width:48%;margin:6px 1% 0 0;border:1px solid #C9CFDB;border-radius:6px}
 footer{padding:22px;text-align:center;font-size:12px;color:#6B7285;line-height:1.7}
 footer img{height:34px;display:block;margin:0 auto 10px}
+/* 다듬은 디자인 */
+#card{color:#1C2333}
+#card .hero{text-align:left;padding:56px 30px 34px;background:linear-gradient(165deg,#1B325C 0%,#0F1F3D 62%)}
+#card .hero>div{text-shadow:none}
+#card .org{font-size:14px;font-weight:500;letter-spacing:0}
+#card h1{font-size:36px;line-height:1.3;margin-top:8px}
+#card .bar{width:32px;margin:22px 0}
+#card .intro-text{font-weight:300;font-size:17px;line-height:1.8;color:#E3E8F2;margin-bottom:34px}
+#card .btn,#card button.line{font-size:15px;border-width:1px;border-radius:8px}
+#card .hero .line{background:transparent;border-color:rgba(255,255,255,.35)}
+#card section{padding:38px 30px}
+#card h2{text-align:left;font-size:18px;margin-bottom:14px}
+#card ol li{border:0;border-radius:0;border-top:1px solid #E6E8EE;margin:0;padding:17px 0;gap:14px;font-weight:400;font-size:15.5px}
+#card ol li:last-child{border-bottom:1px solid #E6E8EE}
+#card ol li::before{width:18px;height:auto;background:none;color:#A8833C;place-items:start;font-size:15px}
+#card .pre{text-align:left}
+#card #bizimgs img{border:0;border-radius:6px}
+#card #bizimgs a{text-align:right;font-weight:500;font-size:13px;color:#5A6276;margin:10px 0 14px}
+#card .ask{text-align:left;padding-top:36px}
+#card .tel{font-size:30px;letter-spacing:.01em;margin-bottom:20px;color:#fff;font-weight:500}
+#card .ask .line{border-color:rgba(255,255,255,.35)}
+/* 캔바 2번 시안 */
+body:has(#card:not([hidden])){background:#0E192D}
+#card{background:#0E192D;color:#EEF1F7}
+#card .hero{background:none;padding:48px 30px 12px}
+#card .org{color:#C9A96A}
+#card .row{grid-template-columns:1fr;gap:10px}
+#card .btn,#card button.line{border:0;border-radius:4px}
+#card .solid{background:#C9A96A;color:#0E192D}
+#card .hero .line,#card .ask .line{background:#1A2940;color:#C9A96A;border:0}
+#card section{border:0;padding:34px 30px 8px}
+#card h2{color:#fff;font-size:19px}
+#card ol li,#card ol li:last-child{border-color:#25334D}
+#card ol li{padding:20px 0}
+#card ol li::before{color:#C9A96A}
+#card blockquote{background:#1A2940;border-color:#C9A96A}
+#card #bizimgs a{color:#9BA6BC}
+#card .ask{background:none;padding:34px 30px 8px}
+#card .tel{color:#C9A96A;font-weight:700;font-size:34px}
+#card footer{margin:28px 30px 0;padding:22px 0 30px;border-top:1px solid #25334D;color:#9BA6BC}
+#card footer img{filter:grayscale(1) invert(1) contrast(1.3);mix-blend-mode:screen;opacity:.8}
 /* 인트로 */
 #intro{position:fixed;inset:0;z-index:9;background:#091329;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;transition:opacity .5s}
 #intro.out{opacity:0;pointer-events:none}
@@ -73,12 +114,7 @@ iframe{width:100%;height:640px;border:8px solid #111827;border-radius:28px;backg
 
 <main id="card" hidden>
   <header class="hero">
-    <svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true" fill="#fff">
-      <circle cx="88" cy="62" r="25"/><path d="M44 172c0-52 14-78 44-78s42 24 46 52l46 8v14l-62-4v8H44z"/><path fill="#0F1F3D" d="M80 95l8 34 8-34z"/>
-      <circle cx="312" cy="66" r="24"/><path d="M356 172c0-52-14-76-44-76s-40 22-46 50l-44 9v13l62-4v8h72z"/><path fill="#0F1F3D" d="M304 98l8 32 8-32z"/>
-      <path d="M40 172h320v10H40zM62 182h10v38H62zM328 182h10v38h-10zM178 160h46l8 10h-62z"/>
-      <path d="M26 112h12v108H26zM362 112h12v108h-12z"/>
-    </svg>
+    
     <div>
       <div class="org" data-f="o"></div><h1 data-f="n"></h1><div class="bar"></div>
       <p class="intro-text" data-f="s"></p>
@@ -2541,13 +2577,13 @@ function makerMode(){
     const q=qrcode(0,'M');q.addData(url);q.make();
     const n=q.getModuleCount(),cell=Math.floor(1000/(n+8)),off=Math.floor((1000-cell*n)/2);
     c.fillStyle='#0F1F3D';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))c.fillRect(off+x*cell,off+y*cell,cell,cell);
-    c.textAlign='center';c.textBaseline='middle';c.font="800 62px 'Nanum Myeongjo','Batang',serif";c.fillText(name+' 소개 보기',500,1050,920);
+    c.textAlign='center';c.textBaseline='middle';c.font="700 58px 'Noto Sans KR','Malgun Gothic',sans-serif";c.fillText(name+' 소개 보기',500,1050,920);
   }
   form.addEventListener('input',e=>{if(e.target.id==='biz')return;clearTimeout(timer);timer=setTimeout(update,400)});
   form.addEventListener('submit',e=>e.preventDefault());
   $('#dl').onclick=()=>$('#qr').toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`소개QR_${read().n.replace(/[\\/:*?"<>|]/g,'')}.png`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});
   $('#cp').onclick=async e=>{const b=e.currentTarget;toast(b,await copyText(link)?'복사했어요 ✓':'복사하지 못했어요')};
-  document.fonts.load("800 62px 'Nanum Myeongjo'",'소개 보기').finally(syncBiz);
+  document.fonts.load("700 58px 'Noto Sans KR'",'소개 보기').finally(syncBiz);
 }
 const q=new URLSearchParams(location.hash.slice(1));
 q.has('d')?viewMode(q):makerMode();
