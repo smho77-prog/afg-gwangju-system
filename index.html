@@ -936,6 +936,7 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
       <button class="tabbtn" data-tab="presence" onclick="switchTab('presence')">🟢 접속현황</button>
       <button class="tabbtn" data-tab="onboard" onclick="switchTab('onboard')">🧑‍💼 입사 프로세스</button>
       <button class="tabbtn" data-tab="training" onclick="switchTab('training')">🎓 신입교육 진도</button>
+      <button class="tabbtn" data-tab="intro" onclick="switchTab('intro')">📇 담당자 소개 QR</button>
     </div>
   </div>
   <div id="presWidget" style="display:none;">
@@ -2461,6 +2462,17 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
   </div>
 </div>
 
+<!-- ===== 담당자 소개 QR (마스터 전용, intro.html 만들기 화면을 끼워 넣음) ===== -->
+<div class="panel" id="panel-intro">
+  <div class="card" style="padding:10px 16px;margin-bottom:10px;">
+    <b>📇 담당자 소개 QR</b>
+    <span class="sub" style="margin:0 0 0 8px;">이름·연락처와 명함 사진을 넣고 QR 이미지를 저장해 고객에게 보냅니다. (마스터 전용)</span>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden;">
+    <iframe id="introFrame" title="담당자 소개 QR 만들기" allow="clipboard-write" style="width:100%;height:calc(100vh - 150px);min-height:720px;border:none;display:block;background:#EEF0F4;"></iframe>
+  </div>
+</div>
+
 <!-- ===== 보험사 자료 정리 (마스터 전용, material-organizer.html 을 화면 안에 끼워 넣음) ===== -->
 <div class="panel" id="panel-material">
   <div class="card" style="padding:0;overflow:hidden;">
@@ -2822,6 +2834,10 @@ function trainingSync(name){
   var f = document.getElementById('trainingFrame');
   if (f && name === 'training' && onboardIsMaster() && f.dataset.on !== '1') { f.src = 'training-progress.html'; f.dataset.on = '1'; }
 }
+function introSync(name){
+  var f = document.getElementById('introFrame');
+  if (f && name === 'intro' && onboardIsMaster() && f.dataset.on !== '1') { f.src = 'intro.html'; f.dataset.on = '1'; }
+}
 function raceOpenWindow(){ window.open('race-board.html', 'afg_race_board', 'noopener'); }
 /* 로그인한 상태 그대로 현황판만 화면 가득 보여준다(왼쪽 메뉴·위쪽 바 숨김). Esc로 돌아온다. 안 되는 브라우저는 새 창으로 대신 연다 */
 function raceFullscreen(){
@@ -2936,7 +2952,7 @@ function renderSubTabs(name) {
   panel.insertBefore(bar, panel.firstChild);
 }
 function switchTab(name) {
-  if ((name === 'onboard' || name === 'training' || name === 'actperf' || name === 'material') && !onboardIsMaster()) name = 'home'; /* 마스터 전용 탭: 다른 계정은 들어올 수 없음 */
+  if ((name === 'onboard' || name === 'training' || name === 'actperf' || name === 'material' || name === 'intro') && !onboardIsMaster()) name = 'home'; /* 마스터 전용 탭: 다른 계정은 들어올 수 없음 */
   document.querySelectorAll('.tabbtn').forEach(b => b.classList.toggle('active', b.dataset.tab === name || (b.dataset.members || '').split(',').indexOf(name) >= 0));
   const ab = document.querySelector('#sideMenu .tabbtn.active');
   if (ab) { const g = ab.closest('.sg'); if (g) g.classList.remove('collapsed'); }
@@ -2950,6 +2966,7 @@ function switchTab(name) {
   pdfeditSync(name);
   onboardSync(name);
   trainingSync(name);
+  introSync(name);
   materialSync(name);
   unclosedSync(name);
   callhelperSync(name);
