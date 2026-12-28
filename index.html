@@ -3804,6 +3804,38 @@ function dbMapExcelRow(row){
   if (hasRecCol) out.has_recording = (recRaw === 'O');
   return out;
 }
+/* 업로드 전후 비교. 담당자·분배일이 같은 배정일 때만 이전 값과 비교한다(재분배는 새 배정). */
+function dbSameAssign(o, x){ return !!o && o.manager_name === x.manager_name && dbMonthOf(o.distributed_at) === dbMonthOf(x.distributed_at) && (+dbTs(o.distributed_at) === +dbTs(x.distributed_at)); }
+function dbDiff(o, x){
+  if (!dbSameAssign(o, x)) return { touch: false, status: false, memo: false };
+  const text = v => String(v || '').replace(/\r/g, '').trim();
+  return { touch: (Number(x.touch_count) || 0) > (Number(o.touch_count) || 0), status: (o.status || '') !== (x.status || ''), memo: text(o.memo) !== text(x.memo) };
+}
+/* 터치횟수가 늘었으면 메모가 없어도 재터치한 것으로 보고 업로드 시각을 마지막 터치로 기록.
+   늘지 않았으면 이미 기록된 마지막 터치가 과거로 돌아가지 않게 더 최근 값을 남긴다. */
+function dbMergeTouch(o, x, nowIso){
+  if (!dbSameAssign(o, x)) return x.last_touch_at;
+  if (dbDiff(o, x).touch) return nowIso;
+  const a = dbTs(o.last_touch_at), b = dbTs(x.last_touch_at);
+  return a && (!b || a > b) ? o.last_touch_at : x.last_touch_at;
+}
+function dbChangeSummary(list){
+  const exist = new Map(dbRows.map(r => [r.customer_code, r]));
+  const total = { touch: 0, status: 0, memo: 0 }, byMgr = {};
+  list.forEach(x => {
+    const d = dbDiff(exist.get(x.customer_code), x);
+    const m = byMgr[x.manager_name] || (byMgr[x.manager_name] = { touch: 0, status: 0, memo: 0 });
+    ['touch', 'status', 'memo'].forEach(k => { if (d[k]) { total[k]++; m[k]++; } });
+  });
+  return { total: total, byMgr: byMgr };
+}
+function dbChangeHtml(list){
+  const c = dbChangeSummary(list);
+  return `<div style="margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;">
+    <b>지난 업로드 이후 변화</b> — 터치 증가 <b>${c.total.touch}명</b> · 상태 변경 <b>${c.total.status}명</b> · 메모 변경 <b>${c.total.memo}명</b>
+    <div style="font-size:12px;margin-top:4px;">${Object.keys(c.byMgr).map(m => `${escapeHtml(m)}: 터치 ${c.byMgr[m].touch} · 상태 ${c.byMgr[m].status} · 메모 ${c.byMgr[m].memo}`).join('<br>')}</div>
+    <div style="font-size:12px;color:var(--muted);margin-top:4px;">터치횟수가 늘어난 고객은 메모가 없어도 업로드 시각을 마지막 터치로 기록합니다.</div></div>`;
+}
 function dbHandleExcel(event){
   const file = event.target.files[0];
   if (!file) return;
@@ -3867,7 +3899,8 @@ function dbRenderPreview(){
   document.getElementById('db_previewSummary').innerHTML = modeBox +
     `반영 대상 <b>${p.list.length}건</b> (신규 <b style="color:var(--green);">${nNew}</b> · 갱신 <b>${p.list.length - nNew}</b>)` +
     `<br>팀장별: ${chips(byMgr)}<br>상태별: ${chips(bySt)}` +
-    ((p.invalid || p.dup || p.otherMgr) ? `<br><span style="color:var(--amber);font-size:12px;">제외/정리: 고객코드·담당자 없음 ${p.invalid}행 · 파일 내 중복 ${p.dup}행(마지막 값 사용)${p.otherMgr ? ` · 다른 담당자 ${p.otherMgr}건(본인 건만 반영)` : ''}</span>` : '');
+    ((p.invalid || p.dup || p.otherMgr) ? `<br><span style="color:var(--amber);font-size:12px;">제외/정리: 고객코드·담당자 없음 ${p.invalid}행 · 파일 내 중복 ${p.dup}행(마지막 값 사용)${p.otherMgr ? ` · 다른 담당자 ${p.otherMgr}건(본인 건만 반영)` : ''}</span>` : '') +
+    dbChangeHtml(p.list);
   const SHOW = 30;
   document.getElementById('db_previewBody').innerHTML = p.list.slice(0, SHOW).map(x => `<tr>
     <td>${escapeHtml(x.manager_name)}</td><td>${escapeHtml(x.db_type || '')}</td><td>${escapeHtml(x.customer_name || '')}</td>
@@ -3891,8 +3924,14 @@ async function dbCommitExcel(){
   btn.disabled = true;
   const st = document.getElementById('db_excelStatus');
   try{
+    /* 그사이 다른 곳에서 바뀐 값이 있을 수 있어 저장 직전에 다시 읽어 비교한다 */
+    st.textContent = '이전 값 확인 중...';
+    await loadDbCustomers();
+    if (!dbLoaded) throw new Error('기존 데이터를 불러오지 못했습니다. ' + dbLoadError);
     const nowIso = new Date().toISOString();
-    const payload = dbPending.list.map(x => { const o = Object.assign({}, x, { updated_at: nowIso }); delete o._new; return o; });
+    const before = new Map(dbRows.map(r => [r.customer_code, r]));
+    const ch = dbChangeSummary(dbPending.list).total;
+    const payload = dbPending.list.map(x => { const o = Object.assign({}, x, { updated_at: nowIso, last_touch_at: dbMergeTouch(before.get(x.customer_code), x, nowIso) }); delete o._new; return o; });
     const CH = 300;
     let strip = false;
     for (let i = 0; i < payload.length; i += CH) {
@@ -3916,7 +3955,7 @@ async function dbCommitExcel(){
     }
     const n = payload.length;
     dbCancelExcel();
-    const delMsg = stale.length ? ` (기존 ${stale.length.toLocaleString('ko-KR')}건 삭제)` : '';
+    const delMsg = (stale.length ? ` (기존 ${stale.length.toLocaleString('ko-KR')}건 삭제)` : '') + ` · 터치 증가 ${ch.touch}명, 상태 변경 ${ch.status}명, 메모 변경 ${ch.memo}명`;
     st.textContent = strip
       ? `✓ ${n}건 반영 완료${delMsg} (단, 협력사메모·생년월일·성별·녹취 O/X는 저장되지 않았습니다 — 제안 준비 탭 또는 콜 모니터링 탭의 SQL을 먼저 실행해주세요)`
       : `✓ ${n}건 반영 완료${delMsg}`;
