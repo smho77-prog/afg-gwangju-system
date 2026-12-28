@@ -178,7 +178,7 @@ var EX={
  '생일':['생일 진심으로 축하드립니다!\n오늘 하루 행복하고 특별한 날 되세요.','Happy Birthday!\n웃음 가득한 한 해 되시길 바랍니다.'],
  '기념일':['소중한 날을 진심으로 축하드립니다.\n늘 행복이 함께하시길 바랍니다.','뜻깊은 오늘,\n마음 가득 축하를 전합니다.']
 };
-var RATIOS=[['세로 4:5',1350],['정사각',1080],['세로 9:16',1920]];
+var RATIOS=[['세로 4:5',1350],['정사각',1080],['세로 9:16',1920],['원본 그대로 (완성 카드)',0]];
 var W=1080;
 
 var st={
@@ -237,7 +237,17 @@ function dlUrl(path){
   var p=SB().storage.from(BUCKET).download(path).then(function(r){if(r.error||!r.data)throw (r.error||new Error('불러오기 실패'));return URL.createObjectURL(r.data);});
   urlCache[path]=p;p.catch(function(){delete urlCache[path];});return p;
 }
-function H(){return RATIOS[st.ratio][1];}
+function isOrig(){return !!RATIOS[st.ratio]&&RATIOS[st.ratio][1]===0;}
+function H(){if(isOrig())return st.bg?Math.round(W*st.bg.naturalHeight/st.bg.naturalWidth):1350;return RATIOS[st.ratio][1];}
+function scaleBoxes(oh,nh){if(oh===nh)return;st.boxes.forEach(function(b){b.y=b.y*nh/oh;if(b.vert)b.w=Math.min(b.w*nh/oh,nh*.9);});}
+/* 완성 카드: 예시 문구를 빼고, 보내는 사람 칸만 인사말 아래에 놓는다 */
+function enterOrig(){
+  st.boxes=st.boxes.filter(function(q){return q.kind==='sig'||q.text!==q.demo;});
+  $('ckSig').checked=true;$('sigBox').style.display='block';
+  var b=null;st.boxes.forEach(function(q){if(q.kind==='sig')b=q;});
+  if(!b)b=addBox(false,{kind:'sig',text:'',font:'Noto Sans KR',size:40,w:W-200,color:'#FFFFFF'});
+  b.y=H()*.575;b.x=W/2;st.selId=null;syncPanel();updateSig();
+}
 function sel(){for(var i=0;i<st.boxes.length;i++)if(st.boxes[i].id===st.selId)return st.boxes[i];return null;}
 
 /* ---------- 샘플 배경(시안용 그림) ---------- */
@@ -303,13 +313,13 @@ function loadImg(url){
   return new Promise(function(res,rej){var i=new Image();i.onload=function(){imgCache[url]=i;res(i);};i.onerror=function(){rej(new Error('img'));};i.src=url;});
 }
 async function pickPhoto(it){
-  st.sel=it;
+  st.sel=it;var oh=H();
   try{
     if(!it)st.bg=null;
     else if(it.sample)st.bg=await loadImg(it.url);
     else st.bg=await loadImg(await dlUrl('p/'+it.pid+'.jpg'));
   }catch(e){st.bg=null;say('사진을 불러오지 못했어요. 잠시 뒤 다시 눌러 보세요.',true);}
-  drawGal();requestDraw();
+  scaleBoxes(oh,H());drawGal();requestDraw();
 }
 function drawCats(){
   var h=$('cats');h.textContent='';
@@ -361,7 +371,7 @@ function removeBox(b){
   if(b.kind==='sig'){$('ckSig').checked=false;$('sigBox').style.display='none';}
   st.selId=null;syncPanel();requestDraw();
 }
-function sigText(){var n=$('inName').value.trim(),p=$('inPhone').value.trim();return [n,p].filter(Boolean).join('\n');}
+function sigText(){var n=$('inName').value.trim(),p=$('inPhone').value.trim();if(isOrig()&&n)n='어센틱 '+n+' 드림';return [n,p].filter(Boolean).join('\n');}
 function updateSig(){
   var b=null;st.boxes.forEach(function(q){if(q.kind==='sig')b=q;});
   if(!b)return;b.text=sigText();if(sel()===b)$('msg').value=b.text;ensureFonts([b]);
@@ -496,7 +506,7 @@ function drawMain(){
   var img=st.bg;
   if(img){var s=Math.max(W/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*s,dh=img.naturalHeight*s;x.imageSmoothingQuality='high';x.drawImage(img,(W-dw)/2,(h-dh)/2,dw,dh);}
   else{grad(x,W,h,['#33425F','#1F2D50']);x.fillStyle='rgba(255,255,255,.7)';x.font='500 34px "Noto Sans KR",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('왼쪽에서 사진을 골라주세요',W/2,h/2);}
-  if(st.veil>0){x.fillStyle='rgba(0,0,0,'+(st.veil/100)+')';x.fillRect(0,0,W,h);}
+  if(st.veil>0&&!isOrig()){x.fillStyle='rgba(0,0,0,'+(st.veil/100)+')';x.fillRect(0,0,W,h);}
   st.boxes.forEach(function(b){b.lay=layout(b);drawBox(x,b,b.lay);});
 }
 function kScale(){var r=$('ov').getBoundingClientRect();return r.width?$('ov').width/r.width:1;}
@@ -736,11 +746,12 @@ async function init(){
   applyMan();
   drawCats();drawGal();drawEx();
   seg('ratio',RATIOS.map(function(r,i){return [i,r[0]];}),function(){return st.ratio;},function(v){
-    var oh=H();st.ratio=v;store.set('ac_ratio',String(v));var nh=H();
-    st.boxes.forEach(function(b){b.y=b.y*nh/oh;if(b.vert)b.w=Math.min(b.w*nh/oh,nh*.9);});requestDraw();
+    var oh=H();st.ratio=v;store.set('ac_ratio',String(v));scaleBoxes(oh,H());
+    if(isOrig())enterOrig();else updateSig();
+    requestDraw();
   });
   await pickPhoto(st.cats[0]&&st.cats[0].items[0]||null);
-  addBox(false,{text:EX['크리스마스'][0]});
+  if(isOrig())enterOrig();else addBox(false,{text:EX['크리스마스'][0],demo:EX['크리스마스'][0]});
   $('msg').addEventListener('input',function(){var b=sel();if(!b)return;b.text=this.value;ensureFonts([b]);});
   $('size').addEventListener('input',function(){var b=sel();if(!b)return;setSize(b,+this.value);requestDraw();});
   $('ckShadow').addEventListener('change',function(){var b=sel();if(!b)return;b.shadow=this.checked;requestDraw();});
