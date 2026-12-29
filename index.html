@@ -1649,7 +1649,7 @@ button.secondary { background:var(--ui-slate-100); } button.secondary:hover { ba
 /* 올린 표 이미지 */
 #panel-deadline .dln-drop{border:2px dashed #B8B2A0;border-radius:12px;padding:14px;margin-bottom:10px;background:var(--card);font-size:13px;color:var(--muted);text-align:center;}
 #panel-deadline .dln-drop.over{background:#EEF2FF;border-color:#4F46E5;}
-#panel-deadline .dln-imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;}
+#panel-deadline .dln-imgs{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;}
 #panel-deadline .dln-imc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;}
 #panel-deadline .dln-imc img{width:100%;border-radius:8px;cursor:zoom-in;display:block;min-height:60px;background:#F1F5F9;}
 #panel-deadline .dln-imh{display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:12.5px;}
@@ -12513,7 +12513,8 @@ async function dlnDeleteBoard() {
 /* ---------- 올린 표 이미지 ---------- */
 function dlnRenderImgs(b) {
   const el = document.getElementById('dln_body'), edit = dlnCanEdit();
-  const list = dlnImgs.filter(i => i.board_id === b.id);
+  const order = { nl: 0, lf: 1, etc: 2 };
+  const list = dlnImgs.filter(i => i.board_id === b.id).sort((x, y) => (order[x.kind] ?? 2) - (order[y.kind] ?? 2));
   let h = '';
   if (edit) {
     h += `<div class="dln-drop" id="dln_drop" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="dlnDrop(event)">
